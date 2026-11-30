@@ -43,3 +43,14 @@ The free plan allows 500M rows read a month; past that Turso blocks every query 
 - At 70% projected, backfills and history imports pause; at 85%, all maintenance pauses; at 95%, only live collection, automations and alerts run.
 - While Turso is blocked, `/api/mobile/collect` answers 200 `database_blocked` so cron-job.org keeps the job, and deploys skip migrations (the runtime adds the indexes it needs).
 - A test fails the build if a 5-minute or maintenance query starts scanning a history table.
+
+## Inverter settings (Settings › Inverter)
+
+The Inverter page reads your inverter's settings through DessMonitor. It is view-only until you switch changes on:
+
+| Variable | What it does |
+|---|---|
+| `INVERTER_WRITES_ENABLED` | Set to `true` to allow changes (power source order, charging speeds, "Run home on grid"). Anything else keeps the page view-only. |
+| `INVERTER_MAX_CHARGE_A` | Your battery's maximum charge current in amps. The two charging-speed settings stay view-only until this is set, and values above it are never offered. |
+
+Every change is read back from the inverter and listed under Recent changes. "Run home on grid" switches Power source order to Grid first and back to Battery first after the time you choose; the switch-back is done by the 5-minute collection job, so it can be up to 5 minutes late.

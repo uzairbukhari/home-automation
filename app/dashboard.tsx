@@ -172,7 +172,7 @@ function ConnectionsPanel({ embedded = false }: { embedded?: boolean }) {
               />
             </label>
             <p className="source-note">
-              Saving these values only authorizes read-only monitoring. It cannot change inverter settings.
+              Saving these values lets the app read your inverter. Changing its settings is a separate switch on the server.
             </p>
           </>
         )}
