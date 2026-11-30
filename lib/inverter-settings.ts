@@ -92,13 +92,22 @@ function describe(def: Definition, field: ControlField, raw: string | null): Set
   return { id: def.id, tech: def.tech, label: def.label, group: def.group, level: def.level, help: def.help, warning: def.warning, unit: field.unit, value: raw, display, key: matched?.key ?? null, options, editable: wantsEdit && !reason, reason };
 }
 
+// The list of controls hardly ever changes, so it is kept for 10 minutes. This saves a slow DessMonitor call on every change.
+let fieldsCache: { at: number; fields: ControlField[] } | undefined;
+async function controlFields(source: ControlProvider, fresh = false, shared = true) {
+  if (!fresh && shared && fieldsCache && Date.now() - fieldsCache.at < 600_000) return fieldsCache.fields;
+  const fields = await source.getControlFields();
+  if (shared && fields.length) fieldsCache = { at: Date.now(), fields };
+  return fields;
+}
+
 let cache: { at: number; settings: SettingView[]; unlisted: string[] } | undefined;
-export const resetInverterCache = () => { cache = undefined; };
+export const resetInverterCache = () => { cache = undefined; fieldsCache = undefined; };
 
 /** Reads every allow-listed setting the inverter offers. Cached for a minute; pass fresh to read again. */
 export async function readInverterSettings(provider?: ControlProvider, fresh = false) {
   if (!fresh && !provider && cache && Date.now() - cache.at < 60_000) return cache;
-  const source = provider ?? await defaultProvider(), fields = await source.getControlFields(), settings: SettingView[] = [], unlisted: string[] = [];
+  const source = provider ?? await defaultProvider(), fields = await controlFields(source, fresh, !provider), settings: SettingView[] = [], unlisted: string[] = [];
   const known = fields.filter(f => byId.has(f.id));
   for (const f of fields) if (!byId.has(f.id)) unlisted.push(f.id);
   const values = await Promise.all(known.map(async f => { try { return await source.getControlValue(f.id); } catch { return null; } }));
@@ -129,7 +138,7 @@ export async function changeInverterSetting(input: ChangeInput, provider?: Contr
   if (!writesEnabled()) throw new InverterSettingError('writes_disabled', 'Changing inverter settings is switched off on the server.', 403);
   const def = byId.get(input.id);
   if (!def || (def.level !== 'safe' && def.level !== 'care')) throw new InverterSettingError('not_editable', 'This setting cannot be changed from the app.', 403);
-  const source = provider ?? await defaultProvider(), field = (await source.getControlFields()).find(f => f.id === input.id), option = field?.item?.find(i => i.key === input.key);
+  const source = provider ?? await defaultProvider(), field = (await controlFields(source, false, !provider)).find(f => f.id === input.id), option = field?.item?.find(i => i.key === input.key);
   if (!field || !option) throw new InverterSettingError('invalid', 'That value is not one the inverter offers.');
   if (!optionAllowed(def, option, maxCurrent())) throw new InverterSettingError('not_editable', 'That value is above the limit set for your battery.', 403);
   await ensureTables();
@@ -141,16 +150,18 @@ export async function changeInverterSetting(input: ChangeInput, provider?: Contr
   const row = await db.prepare('INSERT INTO inverter_changes(at,setting_id,label,from_text,to_text,to_key,source,status) VALUES (?,?,?,?,?,?,?,?) RETURNING id').bind(stamp, input.id, def.label, view.display, target, input.key, input.source ?? 'user', 'sent').first<{ id: number }>();
   const id = Number(row?.id ?? 0);
   const finish = async (status: ChangeResult['status'], detail?: string): Promise<ChangeResult> => { await db.prepare('UPDATE inverter_changes SET status=?,detail=? WHERE id=?').bind(status, detail ?? null, id).run(); resetInverterCache(); return { id, status, display: target, detail }; };
+  let sentStatus: number | undefined, lastRead: string | null = null;
   try {
     const sent = await source.setControlValue(input.id, option.key);
+    sentStatus = sent.status;
     if (sent.status === 1) return finish('failed', 'DessMonitor could not deliver the change to the inverter.');
   } catch (error) { return finish('failed', error instanceof Error ? error.message : 'The change could not be sent.'); }
   const sleep = input.sleep ?? timing.sleep ?? ((ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms)));
   for (const wait of input.waits ?? timing.waits ?? [8_000, 8_000, 10_000]) {
     await sleep(wait);
-    try { if (matchOption(field, await source.getControlValue(input.id))?.key === option.key) return finish('confirmed'); } catch { /* try again */ }
+    try { lastRead = await source.getControlValue(input.id); if (matchOption(field, lastRead)?.key === option.key) return finish('confirmed'); } catch { /* try again */ }
   }
-  return finish('unconfirmed', 'Sent, but the inverter has not confirmed it yet.');
+  return finish('unconfirmed', `Sent, but the inverter has not confirmed it yet. DessMonitor status ${sentStatus ?? '?'}, last value read: ${lastRead ?? 'none'}.`);
 }
 
 export async function recentInverterChanges(limit = 8) {
@@ -173,15 +184,17 @@ export async function gridModeStatus(): Promise<GridMode> {
 export async function startGridMode(userId: string, minutes: number | null, provider?: ControlProvider) {
   if (minutes !== null && (!Number.isInteger(minutes) || minutes < 5 || minutes > 720)) throw new InverterSettingError('invalid', 'Choose between 5 minutes and 12 hours.');
   if (!writesEnabled()) throw new InverterSettingError('writes_disabled', 'Changing inverter settings is switched off on the server.', 403);
-  const source = provider ?? await defaultProvider(), field = (await source.getControlFields()).find(f => f.id === MODE), keys: { battery?: string; grid?: string } = field ? modeKeys(field) : {};
+  const source = provider ?? await defaultProvider(), field = (await controlFields(source, false, !provider)).find(f => f.id === MODE), keys: { battery?: string; grid?: string } = field ? modeKeys(field) : {};
   if (!field || !keys.battery || !keys.grid) throw new InverterSettingError('unavailable', 'This inverter does not offer both power source choices.');
   await ensureTables();
   const existing = await gridModeStatus(), db = database(), now = new Date();
   const until = minutes === null ? null : new Date(now.getTime() + minutes * 60_000).toISOString();
   if (existing.active) { await db.prepare('UPDATE inverter_override SET until=?,attempts=0 WHERE id=1').bind(until).run(); return { status: 'extended' as const, mode: await gridModeStatus() }; }
-  const result = await changeInverterSetting({ id: MODE, key: keys.grid, source: 'grid-mode' }, source);
-  if (result.status === 'failed') return { status: 'failed' as const, detail: result.detail, mode: await gridModeStatus() };
+  // Record the switch-back first: if this request is cut off after the inverter has already switched, the timer still brings the battery back.
   await db.prepare('INSERT OR REPLACE INTO inverter_override(id,setting_id,restore_key,restore_text,started_at,until,user_id,attempts) VALUES (1,?,?,?,?,?,?,0)').bind(MODE, keys.battery, 'Battery first', now.toISOString(), until, userId).run();
+  let result: ChangeResult;
+  try { result = await changeInverterSetting({ id: MODE, key: keys.grid, source: 'grid-mode' }, source); } catch (error) { await db.prepare('DELETE FROM inverter_override WHERE id=1').run(); throw error; }
+  if (result.status === 'failed') { await db.prepare('DELETE FROM inverter_override WHERE id=1').run(); return { status: 'failed' as const, detail: result.detail, mode: await gridModeStatus() }; }
   return { status: result.status, mode: await gridModeStatus() };
 }
 
