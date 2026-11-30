@@ -44,6 +44,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.uzairbukhari.photon.BuildConfig
 import com.uzairbukhari.photon.Graph
 import com.uzairbukhari.photon.data.AlertRule
@@ -53,6 +54,7 @@ import kotlinx.serialization.json.JsonPrimitive
 
 private val CATEGORIES = listOf(
     Triple("connections", "Connections", "Solar inverter and smart devices"),
+    Triple("inverter", "Inverter", "Power source, charging speed and battery protection"),
     Triple("battery", "Battery", "Capacity and reserve"),
     Triple("billing", "Electricity & billing", "Tariffs and billing cycle"),
     Triple("notifications", "Alerts", "What should notify you"),
@@ -94,6 +96,7 @@ fun SettingsScreen(graph: Graph, model: SettingsViewModel, onMessage: (String) -
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             when (current) {
                 "connections" -> ConnectionsPage(state, model)
+                "inverter" -> InverterPage(viewModel(factory = InverterViewModel.factory(graph)), onMessage)
                 "battery", "billing" -> BillingPage(current, state, model)
                 "notifications" -> AlertsPage(state, model, onMessage)
                 "appearance" -> AppearancePage(graph)

@@ -49,7 +49,7 @@ fun normalizeServerUrl(input: String): String? {
 class ApiClient(private val session: Session) {
     private val http = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(30, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS) // inverter changes are read back before the server answers
         .build()
 
     private fun url(path: String): HttpUrl {
