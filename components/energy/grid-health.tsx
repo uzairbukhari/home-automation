@@ -69,6 +69,9 @@ export function GridHealth() {
     ['Time without grid', totals.downHours ? `${totals.downHours.toFixed(1)} h` : '0 h'],
     ['Longest cut', totals.longest ? duration(totals.longest.minutes) : '—'],
     ['Carried by battery + solar', totals.carriedKwh === null ? '—' : `${totals.carriedKwh.toFixed(1)} kWh`],
+    ...(totals.isolatedHours >= 0.1
+      ? ([['Inverter cut off, grid live', `${totals.isolatedHours.toFixed(1)} h`]] as Array<[string, string]>)
+      : []),
     ['Average voltage', totals.avgVoltage === null ? '—' : `${totals.avgVoltage.toFixed(0)} V`],
     ['Lowest voltage', totals.lowestVoltage === null ? '—' : `${totals.lowestVoltage.toFixed(0)} V`],
   ];
@@ -84,7 +87,7 @@ export function GridHealth() {
           error ||
           (empty
             ? 'No grid readings are summarised yet. Rollups build up as collection runs, a few days at a time.'
-            : 'A power cut is any reading under 100 V on the inverter’s mains input. Times are Asia/Karachi.')
+            : 'A power cut is when the inverter has no mains input (under 100 V) and the Tuya smart meter, which sits on the grid side, has gone silent too. If the meter is still reporting, the grid is up and the time is not counted. Cuts with no meter data around are counted from the inverter alone. Times are Asia/Karachi.')
         }
       >
         {!empty && (

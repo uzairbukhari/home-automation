@@ -325,7 +325,11 @@ private fun GridTab(model: EnergyViewModel) {
                     )
                 }
             }
-            Note("From the inverter's own grid readings. Below 100 V counts as the grid being off.")
+            val isolated = days.sumOf { it.isolatedMinutes }
+            if (isolated >= 6) Note("Not counted: ${minutesText(isolated)} when the inverter had no mains but the Tuya meter showed the grid was live.")
+            val unconfirmed = outages.count { it.confirmed == false }
+            if (unconfirmed > 0) Note("$unconfirmed of these cuts had no Tuya meter data around them, so only the inverter vouches for them.")
+            Note("A cut is the inverter losing mains while the grid-side Tuya meter also goes silent.")
         }
     }
 }

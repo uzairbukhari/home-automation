@@ -1,9 +1,32 @@
 import { database } from './jobs';
 import { finiteNumber, localDate, normalizeMeasurement, shiftDate } from './measurements';
-import { summarizeGrid, type GridDay, type GridPoint } from './grid-math';
+import { METER_MARGIN_MS, summarizeGrid, type GridDay, type GridPoint } from './grid-math';
+import { gridMeter } from './meter-history';
 
 type RawRow = { source_timestamp: string; data: string };
 const GRID_GRANULARITY = 'grid';
+/** Bump to make the maintenance job rebuild stored days (3: cuts need the Tuya meter to be silent too). */
+const CALCULATION_VERSION = 3;
+
+/** Times the grid-side Tuya meter reported while online, from the observation log (one read per day, small). */
+async function meterReports(date: string): Promise<number[] | null> {
+  const meter = await gridMeter();
+  if (!meter) return null;
+  const rows = await database()
+    .prepare(
+      "SELECT DISTINCT observed_at FROM tuya_observations WHERE device_id=? AND quality='good' AND observed_at>=? AND observed_at<?",
+    )
+    .bind(
+      meter.id,
+      new Date(Date.parse(`${date}T00:00:00+05:00`) - METER_MARGIN_MS).toISOString(),
+      new Date(Date.parse(`${shiftDate(date, 1)}T00:00:00+05:00`) + METER_MARGIN_MS).toISOString(),
+    )
+    .all<{ observed_at: string }>();
+  return rows.results
+    .map((r) => Date.parse(r.observed_at))
+    .filter(Number.isFinite)
+    .sort((a, b) => a - b);
+}
 
 function pointFrom(row: RawRow): GridPoint | null {
   const stamp = Date.parse(row.source_timestamp);
@@ -38,10 +61,10 @@ export async function summarizeGridDay(entity: string, date: string) {
       .all<RawRow>(),
     points = rows.results.flatMap((r) => pointFrom(r) ?? []);
   if (!points.length) return null;
-  const day = summarizeGrid(points, date);
+  const day = summarizeGrid(points, date, await meterReports(date));
   await db
     .prepare(
-      "INSERT INTO telemetry_summaries(source,entity_id,granularity,period,room,data,updated_at,calculation_version) VALUES ('dessmonitor',?,?,?,'',?,?,2) ON CONFLICT(source,entity_id,granularity,period,room) DO UPDATE SET data=excluded.data,updated_at=excluded.updated_at,calculation_version=excluded.calculation_version",
+      `INSERT INTO telemetry_summaries(source,entity_id,granularity,period,room,data,updated_at,calculation_version) VALUES ('dessmonitor',?,?,?,'',?,?,${CALCULATION_VERSION}) ON CONFLICT(source,entity_id,granularity,period,room) DO UPDATE SET data=excluded.data,updated_at=excluded.updated_at,calculation_version=excluded.calculation_version`,
     )
     .bind(entity, GRID_GRANULARITY, date, JSON.stringify(day), new Date().toISOString())
     .run();
@@ -59,7 +82,7 @@ export async function gridDays(entity: string, from: string, to: string) {
 }
 
 /** Maintenance: keep today and yesterday fresh, and work backwards through older stored days a few at a time. */
-export async function gridRollupStep(entity: string, backfill = 4) {
+export async function gridRollupStep(entity: string, backfill = 10) {
   const today = localDate(),
     done: string[] = [];
   for (const date of [today, shiftDate(today, -1)]) if (await summarizeGridDay(entity, date)) done.push(date);
@@ -74,7 +97,7 @@ export async function gridRollupStep(entity: string, backfill = 4) {
       (
         await db
           .prepare(
-            "SELECT period FROM telemetry_summaries WHERE source='dessmonitor' AND entity_id=? AND granularity=? AND calculation_version>=2",
+            `SELECT period FROM telemetry_summaries WHERE source='dessmonitor' AND entity_id=? AND granularity=? AND calculation_version>=${CALCULATION_VERSION}`,
           )
           .bind(entity, GRID_GRANULARITY)
           .all<{ period: string }>()
