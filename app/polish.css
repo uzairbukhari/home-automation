@@ -325,3 +325,12 @@ html[data-theme='dark'] {
 .storage-list li[data-state='paused'] svg, .storage-list li[data-state='late'] svg { color: #f5b942; }
 .storage-ok { color: #3ddc97 !important; }
 @media (max-width: 767px) { .storage-status { grid-template-columns: auto 1fr; } .storage-status .storage-refresh { grid-column: 1 / -1; } }
+
+/* Settings pages: calmer cards and clearer status */
+.status-dot[data-status='connected'] { background: #3ddc97; }
+.status-dot[data-status='degraded'] { background: #f2685b; }
+.provider-status-row { align-items: center; }
+.alert-rule { border-radius: 14px; }
+.alert-rule-heading strong { font-size: 1rem; }
+.alert-rule label { color: var(--muted-foreground); }
+.notification-settings h3 { margin-top: 24px; }

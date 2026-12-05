@@ -100,7 +100,7 @@ function ConnectionsPanel({ embedded = false }: { embedded?: boolean }) {
       setUsername('');
       setPassword('');
       setCompanyKey('');
-      setMessage('DessMonitor credentials removed.');
+      setMessage('DessMonitor login removed.');
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Unable to remove credentials');
       throw error;
@@ -112,68 +112,68 @@ function ConnectionsPanel({ embedded = false }: { embedded?: boolean }) {
     <div className="settings-body">
       <ProviderStatusList />
       <p className="source-note">
-        Credentials are encrypted on the server and are never returned to your browser after saving.
+        Your logins are encrypted on the server. Once saved, they are never shown again.
       </p>
       <div className="setting-section credential-section">
         <div className="setting-heading">
-          <span>DessMonitor</span>
+          <span>Solar inverter (DessMonitor)</span>
           <Badge variant="outline">
             {loading
-              ? 'Checking connection…'
+              ? 'Checking…'
               : configured
-                ? 'Credentials saved'
+                ? 'Login saved'
                 : message
-                  ? 'Status unavailable'
-                  : 'Not connected'}
+                  ? 'Could not check'
+                  : 'No login saved in the app'}
           </Badge>
         </div>
         {configured && (
           <div className="credential-saved">
             <ShieldCheck />
             <div>
-              <strong>Encrypted credentials are stored</strong>
-              <span>Your inverter connection is configured for monitoring.</span>
+              <strong>Your inverter login is saved</strong>
+              <span>Photon uses it to read your solar and battery data.</span>
             </div>
           </div>
         )}
         {configured && !editing && (
           <Button variant="outline" disabled={offline || loading} onClick={() => setEditing(true)}>
-            Update credentials
+            Change login
           </Button>
         )}
         {!loading && statusKnown && (!configured || editing) && (
           <>
             <label>
-              Account username
+              DessMonitor username
               <Input
                 autoComplete="username"
                 value={username}
                 onChange={(event) => setUsername(event.target.value)}
-                placeholder="DessMonitor username"
+                placeholder="Your DessMonitor username"
               />
             </label>
             <label>
-              Account password
+              DessMonitor password
               <Input
                 type="password"
                 autoComplete="new-password"
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
-                placeholder={configured ? 'Enter to replace saved password' : 'DessMonitor password'}
+                placeholder={configured ? 'Type a new password to replace the saved one' : 'Your DessMonitor password'}
               />
             </label>
             <label>
-              Company key
+              Company key (from the inverter maker)
               <Input
                 type="password"
                 autoComplete="off"
                 value={companyKey}
                 onChange={(event) => setCompanyKey(event.target.value)}
-                placeholder={configured ? 'Enter to replace saved company key' : 'Manufacturer-issued company key'}
+                placeholder={configured ? 'Type a new key to replace the saved one' : 'The key your inverter maker gave you'}
               />
             </label>
             <p className="source-note">
-              Saving these values lets the app read your inverter. Changing its settings is a separate switch on the server.
+              With these, Photon can read your inverter. Changing inverter settings from the app is switched on separately on the server.
             </p>
           </>
         )}
@@ -189,12 +189,12 @@ function ConnectionsPanel({ embedded = false }: { embedded?: boolean }) {
           onClick={save}
           disabled={offline || loading || !username || !password || !companyKey}
         >
-          {loading ? 'Please wait…' : configured ? 'Replace credentials' : 'Save credentials'}
+          {loading ? 'Saving…' : configured ? 'Save new login' : 'Save login'}
         </Button>
       )}
       {configured && (
         <div className="credential-actions">
-          <span>Remove saved DessMonitor credentials</span>
+          <span>Remove the saved DessMonitor login</span>
           <DeleteMenu name="DessMonitor credentials" onDelete={remove} disabled={offline || loading} />
         </div>
       )}
