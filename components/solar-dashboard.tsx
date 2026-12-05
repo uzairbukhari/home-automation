@@ -31,6 +31,7 @@ import type { Settings } from '@/lib/settings';
 import { BatteryHealth } from './battery-health';
 import { ChartAlternative, LoadingCards, EmptyState } from './presentation';
 import { chartTooltip as tooltipStyle, chartTick as tick, tooltipTrigger } from '@/lib/chart-theme';
+import { CostsHero } from '@/components/energy/costs-hero';
 import { StatusHero } from '@/components/energy/status-hero';
 import { ENERGY_TABS, ENERGY_TAB_LABELS, legacyEnergyTab, type EnergyTab } from '@/lib/energy-tabs';
 import { solarBucketVerdict, todayVerdict } from '@/lib/energy-insights';
@@ -1177,6 +1178,13 @@ export function SolarDashboard({
           <>
             {reports && (
               <>
+                <CostsHero
+                  gridKwh={
+                    reports.savings.cycles.length ? reports.savings.cycles.reduce((n, c) => n + c.gridKwh, 0) : null
+                  }
+                  from={reports.savings.from}
+                  savedRs={reports.savings.total}
+                />
                 <BillOutlook
                   gridKwh={
                     reports.savings.cycles.length ? reports.savings.cycles.reduce((n, c) => n + c.gridKwh, 0) : null

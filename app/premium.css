@@ -3577,3 +3577,58 @@ select {
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
+
+/* Costs hero slab meter */
+.costs-hero .slab-meter {
+  flex: 1 1 100%;
+  display: grid;
+  gap: 8px;
+}
+.slab-meter-labels {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 0.8125rem;
+}
+.slab-meter-labels [data-warn] {
+  color: var(--status-warn, #d97706);
+}
+.slab-meter-track {
+  height: 12px;
+  border-radius: 999px;
+  background: var(--muted);
+  overflow: hidden;
+}
+.slab-meter-track span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--primary);
+}
+.slab-meter-track span[data-warn] {
+  background: var(--status-warn, #d97706);
+}
+
+/* Devices: online tiles first, offline devices in one quiet list. */
+.offline-group .device-list {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  overflow: hidden;
+}
+.offline-group .device-row {
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  padding-block: 4px;
+  opacity: 0.85;
+}
+.offline-group .device-row:last-child {
+  border-bottom: 0;
+}
+.offline-group .device-row-message,
+.offline-group .device-row-reading {
+  display: none;
+}
