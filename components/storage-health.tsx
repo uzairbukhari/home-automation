@@ -1,10 +1,11 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { CheckCircle2, TriangleAlert, PauseCircle } from 'lucide-react';
+import { TriangleAlert, PauseCircle } from 'lucide-react';
 import { readJson, foregroundPoll } from '@/lib/client-data';
 import { useOffline } from './mobile-support';
 
 type Health = {
+  usage?: Array<{ date: string; job: string; read: number }>;
   budget?: { read: number; written?: number; projected: number; level: number; quota: number } | null;
   schedulerHealthy: boolean;
   databaseBytes: number | null;
@@ -71,17 +72,8 @@ function friendlyError(error: string) {
   if (/28841002/.test(error)) return 'The Tuya cloud trial has expired and needs renewing.';
   return error.length > 120 ? error.slice(0, 117) + '…' : error;
 }
-function Meter({ title, used, quota, display, note, projected }: { title: string; used: number; quota: number; display: string; note: string; projected?: number }) {
-  const ratio = Math.max(used, projected ?? 0) / quota, pct = Math.min(100, used / quota * 100), level = ratio >= .9 ? 'bad' : ratio >= .7 ? 'warn' : 'ok';
-  return <div className="meter" data-level={level}>
-    <div className="meter-head"><strong>{title}</strong><span>{display}</span></div>
-    <div className="meter-bar" role="img" aria-label={`${title}: ${Math.round(pct)}% used`}><span style={{ width: Math.max(pct, used > 0 ? 1.5 : 0) + '%' }} />{projected !== undefined && projected > used && <i style={{ left: Math.min(99, projected / quota * 100) + '%' }} title="Expected by month end" />}</div>
-    <p>{note}</p>
-  </div>;
-}
-
 export function StorageHealth() {
-  const [health, setHealth] = useState<Health | null>(null), [error, setError] = useState(''), [now, setNow] = useState(0);
+  const [health, setHealth] = useState<Health | null>(null), [error, setError] = useState(''), [now, setNow] = useState(0), [tab, setTab] = useState<'allowance' | 'providers' | 'history' | 'tasks'>('allowance');
   useEffect(() => foregroundPoll(() => {
     readJson<Health>('/api/storage-health').then(data => { setHealth(data); setNow(Date.now()); setError(''); }).catch(e => setError(e instanceof Error && e.message ? e.message : 'This page could not load.'));
   }, 300000), []);
@@ -106,51 +98,76 @@ export function StorageHealth() {
     : { tone: 'ok', title: 'Everything is running normally', text: 'New readings arrive every five minutes and you are well inside the free database limits.' };
   const providers = ['dessmonitor', 'tuya'].map(id => ({ id, rows: health.requests.filter(r => r.provider === id).sort((a, c) => c.requests - a.requests) })).filter(p => p.rows.length);
 
+  const perDay = Object.entries((health.usage ?? []).reduce<Record<string, number>>((m, u) => { m[u.date] = (m[u.date] ?? 0) + u.read; return m; }, {})).sort(([a], [c]) => a.localeCompare(c)).slice(-30);
+  const peak = Math.max(1, ...perDay.map(([, v]) => v));
+  const monthStart = new Date(now + 5 * 3600000).toISOString().slice(0, 7);
+  const tabs = [['allowance', 'Allowance'], ['providers', 'Providers'], ['history', 'History'], ['tasks', attention.length ? `Tasks (${attention.length})` : 'Tasks']] as const;
+  const row = (label: string, value: string, pct: number, level: string, extra?: React.ReactNode) => <div className="meter-row" data-level={level}>
+    <div className="meter-head"><strong>{label}</strong><span>{value} <em>{Math.round(pct)}%</em></span></div>
+    <div className="meter-bar" role="img" aria-label={`${label}: ${Math.round(pct)}% used`}><span style={{ width: Math.max(pct, 1) + '%' }} />{extra}</div>
+  </div>;
+  const lvl = (r: number) => r >= .9 ? 'bad' : r >= .7 ? 'warn' : 'ok';
   return <section className="setting-section storage-page">
-    <div className={`storage-status`} data-tone={status.tone}>
-      {status.tone === 'ok' ? <CheckCircle2 aria-hidden /> : <TriangleAlert aria-hidden />}
-      <div><strong>{status.title}</strong><p>{status.text}</p></div>
+    <div className="storage-headline" data-tone={status.tone}>
+      <span className="storage-dot" aria-hidden />
+      <strong>{status.tone === 'ok' ? 'Healthy' : status.tone === 'warn' ? 'Needs a look' : 'Problem'}</strong>
+      <span className="storage-sub">{health.schedulerHealthy ? 'Readings arriving every 5 min' : 'Readings are late'}{attention.length ? ` · ${attention.length} task${attention.length > 1 ? 's' : ''} need a look` : ''}</span>
       <ProviderRefresh />
     </div>
-
-    <h4>Your free database allowance</h4>
-    <p className="storage-lead">Photon stores everything in a free Turso database. If any of these three fills up, the app stops until it resets.</p>
-    <div className="meters">
-      {bytes !== null && <Meter title="Space used" used={bytes} quota={quotaBytes} display={`${mb(bytes)} of ${mb(quotaBytes)}`} note={bytes / quotaBytes < .7 ? 'Plenty of room. Old detailed records are summarized automatically if this ever gets close.' : 'Getting full. Old detailed records will be summarized to free up space.'} />}
-      {b && <Meter title="Reads this month" used={b.read} quota={b.quota} projected={b.projected} display={`${millions(b.read)} of ${millions(b.quota)}`} note={`Each time the app looks something up it counts as reads. At this pace the month ends near ${millions(b.projected)}.${b.level > 0 ? ' Background work is slowing down to stay under the limit.' : ''}`} />}
-      {b?.written !== undefined && <Meter title="Writes this month" used={b.written} quota={WRITES_QUOTA} display={`${millions(b.written)} of ${millions(WRITES_QUOTA)}`} note="Writes happen when new readings are saved. Resets on the 1st of each month." />}
+    <p className="storage-lead">{status.text}</p>
+    <div className="storage-tabs" role="tablist" aria-label="Collection and storage sections">
+      {tabs.map(([id, name]) => <button key={id} role="tab" aria-selected={tab === id} data-on={tab === id} onClick={() => setTab(id)}>{name}</button>)}
     </div>
-    <p className="storage-fine">Reads and writes count only the app’s own collection and upkeep, so Turso’s dashboard may show a little more.</p>
 
-    <h4>What the providers were asked, last 24 hours</h4>
-    {!providers.length ? <p className="storage-lead">No requests in the last 24 hours.</p> : providers.map(p => {
-      const total = p.rows.reduce((s, r) => s + r.requests, 0), failed = p.rows.reduce((s, r) => s + r.failures, 0);
-      return <details className="storage-group" key={p.id}>
-        <summary><span>{providerName[p.id] ?? p.id}</span><em>{num(total)} requests{failed ? <b className="storage-failures"> · {failed} failed</b> : ' · none failed'}</em></summary>
-        <ul>{p.rows.map((r, i) => <li key={i}><span>{purposeName[r.purpose] ?? r.purpose}</span><span>{num(r.requests)}{r.failures ? <b className="storage-failures"> · {r.failures} failed</b> : ''}</span></li>)}</ul>
-      </details>;
-    })}
-    {failures > 0 && <p className="storage-fine">A few failed requests now and then are normal. They are retried on the next update.</p>}
+    {tab === 'allowance' && <>
+      <div className="storage-card">
+        {bytes !== null && row('Space', `${mb(bytes)} / ${mb(quotaBytes)}`, bytes / quotaBytes * 100, lvl(bytes / quotaBytes))}
+        {b && row('Reads this month', `${millions(b.read)} / ${millions(b.quota)}`, b.read / b.quota * 100, lvl(Math.max(b.read, b.projected) / b.quota), b.projected > b.read ? <i style={{ left: Math.min(99, b.projected / b.quota * 100) + '%' }} title="Where this pace ends the month" /> : null)}
+        {b && <p className="storage-fine">The tick marks where this pace ends the month ({millions(b.projected)}).{b.level > 0 ? ' Background work is slowing down to stay under the limit.' : ''}</p>}
+        {b?.written !== undefined && row('Writes this month', `${millions(b.written)} / ${millions(WRITES_QUOTA)}`, b.written / WRITES_QUOTA * 100, lvl(b.written / WRITES_QUOTA))}
+      </div>
+      {perDay.length > 1 && <div className="storage-card">
+        <small className="storage-label">Reads per day{perDay[0][0].slice(0, 7) === monthStart ? ', this month' : ''}</small>
+        <div className="storage-chart" role="img" aria-label="Rows read per day">{perDay.map(([d, v]) => <span key={d} title={`${d}: ${millions(v)}`} style={{ height: Math.max(4, v / peak * 100) + '%' }} />)}</div>
+      </div>}
+      <div className="storage-card">
+        <small className="storage-label">If a limit is reached</small>
+        <p>Photon slows background work at 70%, 85% and 95%, and alerts you at 50%, 75% and 90%. Going over a free limit stops the whole app until it resets on the 1st.</p>
+        <p className="storage-fine">Counts cover Photon’s own collection and upkeep, so Turso’s dashboard may show a little more.</p>
+      </div>
+    </>}
 
-    <h4>What Photon keeps</h4>
-    <p className="storage-lead">Hourly records are kept for 90 days. Daily, monthly and yearly summaries are kept forever.</p>
-    {!health.summaries.length ? <p className="storage-lead">Nothing saved yet.</p> : <details className="storage-group"><summary><span>Show what is saved</span><em>{health.summaries.length} sets</em></summary>
-      <ul>{health.summaries.map((r, i) => <li key={i}><span>{(r.source === 'dessmonitor' ? 'Inverter' : 'Smart devices')} · {granularityName[r.granularity] ?? r.granularity}</span><span>{num(r.records)} records, {r.oldest.slice(0, 10) === r.newest.slice(0, 10) ? day(r.oldest) : `${day(r.oldest)} to ${day(r.newest)}`}</span></li>)}</ul></details>}
+    {tab === 'providers' && <>
+      <p className="storage-lead">What Photon asked each provider in the last 24 hours.</p>
+      {!providers.length ? <p className="storage-lead">No requests in the last 24 hours.</p> : providers.map(p => {
+        const total = p.rows.reduce((sum, r) => sum + r.requests, 0), failed = p.rows.reduce((sum, r) => sum + r.failures, 0);
+        return <details className="storage-group" key={p.id} open>
+          <summary><span>{providerName[p.id] ?? p.id}</span><em>{num(total)} requests{failed ? <b className="storage-failures"> · {failed} failed</b> : ' · none failed'}</em></summary>
+          <ul>{p.rows.map((r, i) => <li key={i}><span>{purposeName[r.purpose] ?? r.purpose}</span><span>{num(r.requests)}{r.failures ? <b className="storage-failures"> · {r.failures} failed</b> : ''}</span></li>)}</ul>
+        </details>;
+      })}
+      {failures > 0 && <p className="storage-fine">A few failed requests now and then are normal. They are retried on the next update.</p>}
+    </>}
 
-    {!!health.coverage?.length && <>
-      <h4>Catching up on old history</h4>
-      <ul className="storage-list">{health.coverage.map((c, i) => {
-        const done = /complete/i.test(c.status);
-        return <li key={i}><span>{(c.provider === 'dessmonitor' ? 'Inverter' : 'Smart devices')} · {datasetName[c.dataset] ?? c.dataset}</span>
-          <span className={done ? 'storage-ok' : ''}>{done ? 'Done' : c.oldest_covered ? `In progress, back to ${day(c.oldest_covered)}` : 'In progress'}{c.error && <b className="storage-failures"> · {friendlyError(c.error)}</b>}</span></li>;
-      })}</ul></>}
+    {tab === 'history' && <>
+      <p className="storage-lead">Hourly records are kept for 90 days. Daily, monthly and yearly summaries are kept forever.</p>
+      {!!health.summaries.length && <ul className="storage-list">{health.summaries.map((r, i) => <li key={i}><span>{(r.source === 'dessmonitor' ? 'Inverter' : 'Smart devices')} · {granularityName[r.granularity] ?? r.granularity}</span><span>{num(r.records)} records, {r.oldest.slice(0, 10) === r.newest.slice(0, 10) ? day(r.oldest) : `${day(r.oldest)} to ${day(r.newest)}`}</span></li>)}</ul>}
+      {!!health.coverage?.length && <>
+        <small className="storage-label">Catching up on older history</small>
+        <ul className="storage-list">{health.coverage.map((c, i) => {
+          const done = /complete/i.test(c.status);
+          return <li key={i}><span>{(c.provider === 'dessmonitor' ? 'Inverter' : 'Smart devices')} · {datasetName[c.dataset] ?? c.dataset}</span>
+            <span className={done ? 'storage-ok' : ''}>{done ? 'Done' : c.oldest_covered ? `In progress, back to ${day(c.oldest_covered)}` : 'In progress'}{c.error && <b className="storage-failures"> · {friendlyError(c.error)}</b>}</span></li>;
+        })}</ul></>}
+    </>}
 
-    <h4>Background tasks</h4>
-    <p className="storage-lead">{attention.length ? `${healthy.length} of ${jobList.length} are running normally. ${attention.length} need a look:` : `All ${jobList.length} are running normally.`}</p>
-    {!!attention.length && <ul className="storage-list">{attention.map(j => <li key={j.id} data-state={j.state}>
-      <span>{j.state === 'paused' ? <PauseCircle aria-hidden /> : <TriangleAlert aria-hidden />}{j.label}</span>
-      <span>{j.error ? friendlyError(j.error) : `Last ran ${when(j.last_success, now)}`}{j.last_success && j.error ? ` · last worked ${when(j.last_success, now)}` : ''}</span></li>)}</ul>}
-    {!!healthy.length && <details className="storage-group"><summary><span>Show the {healthy.length} healthy tasks</span><em>all fine</em></summary>
-      <ul>{healthy.map(j => <li key={j.id}><span>{j.label}</span><span>Last ran {when(j.last_success, now)}</span></li>)}</ul></details>}
+    {tab === 'tasks' && <>
+      <p className="storage-lead">{attention.length ? `${healthy.length} of ${jobList.length} are running normally. ${attention.length} need a look:` : `All ${jobList.length} are running normally.`}</p>
+      {!!attention.length && <ul className="storage-list">{attention.map(j => <li key={j.id} data-state={j.state}>
+        <span>{j.state === 'paused' ? <PauseCircle aria-hidden /> : <TriangleAlert aria-hidden />}{j.label}</span>
+        <span>{j.error ? friendlyError(j.error) : `Last ran ${when(j.last_success, now)}`}{j.last_success && j.error ? ` · last worked ${when(j.last_success, now)}` : ''}</span></li>)}</ul>}
+      {!!healthy.length && <details className="storage-group"><summary><span>Show the {healthy.length} healthy tasks</span><em>all fine</em></summary>
+        <ul>{healthy.map(j => <li key={j.id}><span>{j.label}</span><span>Last ran {when(j.last_success, now)}</span></li>)}</ul></details>}
+    </>}
   </section>;
 }
