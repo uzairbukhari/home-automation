@@ -537,7 +537,7 @@ test('cost insights project the bill, find the slab edge, baseload and yield per
   assert.equal(f.elapsedDays, 10);
   assert.equal(f.cycleDays, 31);
   assert.ok(Math.abs(f.projectedKwh - 279) < 1e-9);
-  assert.equal(f.rate, 33.1);
+  assert.equal(f.rate, 51);
   assert.equal(f.slabMax, 300);
   assert.equal(f.crossesNext, false);
   const near = billForecast(95, '2026-03-01', '2026-03-10');

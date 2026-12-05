@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
@@ -346,40 +347,85 @@ private fun AppliancesTab(model: EnergyViewModel) {
     val state by model.appliances.collectAsStateWithLifecycle()
     var back by rememberSaveable { mutableStateOf(0) }
     LaunchedEffect(back) { model.loadAppliances(back) }
+    val bill = state.data?.bill
     ScrollColumn {
+        // Cycle navigator: named by the month the bill arrives in, with the dates underneath.
         Card {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = { back += 1 }, enabled = back < 36) { Text("‹", style = MaterialTheme.typography.headlineSmall) }
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    val bill = state.data?.bill
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        if (bill != null && bill.cycleFrom.isNotBlank()) "${bill.cycleFrom} to ${state.data?.to}" else "Billing cycle",
-                        style = MaterialTheme.typography.titleMedium,
+                        bill?.label?.ifBlank { null } ?: "Billing cycle",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
                     )
-                    Text(
-                        if (back == 0) "Current cycle" else if (back == 1) "1 cycle ago" else "$back cycles ago",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    if (bill != null && bill.cycleFrom.isNotBlank()) {
+                        Text(
+                            "${shortDate(bill.cycleFrom)} – ${shortDate(bill.cycleTo)}" + if (back == 0) " · current" else "",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                    }
                 }
                 TextButton(onClick = { back -= 1 }, enabled = back > 0) { Text("›", style = MaterialTheme.typography.headlineSmall) }
             }
+            if (bill != null && back == 0 && bill.cycleDays > 0) {
+                LinearProgressIndicator(
+                    progress = { (bill.daysCovered.toFloat() / bill.cycleDays).coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth().height(6.dp),
+                    color = Solar,
+                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                )
+                Text("Day ${bill.daysCovered} of ${bill.cycleDays}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
         Loading(state) { data ->
+            val b = data.bill
             Card {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Stat("Current bill", rupees(data.bill.currentBill), Grid)
-                    Stat("Estimated savings", rupees(data.bill.savings), Solar)
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Stat("From grid", kwh(data.bill.gridKwh), Grid)
-                    Stat("From solar", kwh(data.bill.solarKwh), Solar)
-                }
+                Text(if (b.current) "Estimated bill" else "Bill", style = MaterialTheme.typography.labelLarge, color = Grid)
+                Text(
+                    rupees(if (b.current) b.estimatedBill else b.currentBill),
+                    style = MaterialTheme.typography.displaySmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                )
+                Text(
+                    (if (b.current) "${rupees(b.currentBill)} so far" else "") + (b.rate?.let { (if (b.current) " · " else "") + "Rs ${"%.0f".format(Locale.US, it)} per unit" } ?: ""),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(Modifier.weight(1f)) { Card { Stat(if (b.current) "Saved so far" else "Saved", rupees(b.savings), Solar) } }
+                if (b.current) Box(Modifier.weight(1f)) { Card { Stat("Estimated saving", rupees(b.estimatedSavings), Solar) } }
+            }
+            Card {
+                Stat("Saved to date", rupees(b.savedToDate), Hues.Battery)
+                Text(
+                    "${b.savedCycles} ${if (b.savedCycles == 1) "cycle" else "cycles"} counted",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(Modifier.weight(1f)) { Card { Stat("From grid", kwh(b.gridKwh), Grid) } }
+                Box(Modifier.weight(1f)) { Card { Stat("From solar", kwh(b.solarKwh), Solar) } }
             }
             GroupCard("By device", data.devices)
         }
     }
+}
+
+/** "2026-11-28" as "28 Nov". */
+private fun shortDate(iso: String): String {
+    val parts = iso.split("-")
+    if (parts.size != 3) return iso
+    val month = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec").getOrNull((parts[1].toIntOrNull() ?: 1) - 1) ?: parts[1]
+    return "${parts[2].trimStart('0')} $month"
 }
 
 @Composable

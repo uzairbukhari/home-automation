@@ -1,4 +1,4 @@
-import { iescoTariff, unprotectedRate } from './tariff';
+import { iescoTariff, estimatedRate } from './tariff';
 import { shiftDate } from './measurements';
 
 /** Rated size of the solar array in kW (the owner's answer, 2026-10-13). */
@@ -39,7 +39,7 @@ export function billForecast(gridKwh: number | null, from: string, today: string
     elapsedDays = Math.min(cycleDays, Math.max(1, dayCount(from, today)));
   if (cycleDays < 1) return null;
   const projectedKwh = (gridKwh / elapsedDays) * cycleDays,
-    rate = unprotectedRate(projectedKwh),
+    rate = estimatedRate(projectedKwh),
     slabIndex = iescoTariff.slabs.findIndex((s) => projectedKwh <= s.max),
     slab = iescoTariff.slabs[slabIndex],
     next = iescoTariff.slabs[slabIndex + 1],
@@ -52,7 +52,7 @@ export function billForecast(gridKwh: number | null, from: string, today: string
     rate,
     energyCost: projectedKwh * rate,
     slabMax,
-    nextRate: next?.rate ?? null,
+    nextRate: next?.allIn ?? null,
     unitsToNext: slabMax === null ? null : Math.max(0, slabMax - projectedKwh),
     // The slab is chosen by total units, so crossing a limit raises the rate on every unit, not just the extra ones.
     crossesNext: slabMax !== null && slabMax - projectedKwh < 15,

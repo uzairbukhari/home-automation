@@ -115,8 +115,10 @@ fun ModeCard(model: ScenariosViewModel, onOpenAutomations: () -> Unit) {
                 listOf("auto" to "Auto", "battery" to "Battery", "grid" to "Grid").forEach { (id, label) ->
                     val selected = data.manual == id
                     val modifier = Modifier.weight(1f).heightIn(min = 48.dp)
-                    if (selected) Button(onClick = {}, modifier = modifier) { Text(label) }
-                    else OutlinedButton(onClick = { model.setMode(id) }, modifier = modifier, enabled = !state.busy && data.writesEnabled) { Text(label) }
+                    // Narrow cover displays (Galaxy Z Fold) have little room: trim the button padding and keep each label on one line.
+                    val padding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp, vertical = 8.dp)
+                    if (selected) Button(onClick = {}, modifier = modifier, contentPadding = padding) { Text(label, maxLines = 1, softWrap = false) }
+                    else OutlinedButton(onClick = { model.setMode(id) }, modifier = modifier, enabled = !state.busy && data.writesEnabled, contentPadding = padding) { Text(label, maxLines = 1, softWrap = false) }
                 }
             }
             if (!data.writesEnabled) Text("Changing the inverter is switched off on the server.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -133,10 +135,10 @@ fun ModeCard(model: ScenariosViewModel, onOpenAutomations: () -> Unit) {
                     Box(Modifier.size(10.dp).clip(CircleShape).background(color))
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(s.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                        Text(s.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, maxLines = 2)
                         Text((if (s.state.active) s.state.reason else null) ?: ("When " + whenText(s.whenRule)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
                     }
-                    Text(scenarioStatusLabel(s.status), style = MaterialTheme.typography.labelMedium, color = color)
+                    Text(scenarioStatusLabel(s.status), Modifier.padding(start = 10.dp), style = MaterialTheme.typography.labelMedium, color = color, maxLines = 1, softWrap = false)
                 }
             }
         }

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BatteryFull
 import androidx.compose.material.icons.filled.Bolt
@@ -144,7 +145,9 @@ private fun SignedInApp(graph: Graph) {
                 }
             }
           }
-          Box(Modifier.weight(1f).fillMaxWidth()) {
+          Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+          // Keeps screens readable when unfolded (Galaxy Z Fold inner display) instead of stretching edge to edge.
+          Box(Modifier.widthIn(max = 720.dp).fillMaxSize()) {
             when (tab) {
                 Tab.Overview -> {
                     val model: OverviewViewModel = viewModel(factory = OverviewViewModel.factory(graph))
@@ -176,6 +179,7 @@ private fun SignedInApp(graph: Graph) {
                     SettingsScreen(graph, model) { message -> scope.launch { snackbar.showSnackbar(message) } }
                 }
             }
+          }
           }
         }
     }
