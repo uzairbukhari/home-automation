@@ -35,9 +35,9 @@ export function ProviderRefresh() {
   </div>;
 }
 
-const when = (value: string | null) => {
+const when = (value: string | null, now: number) => {
   if (!value) return 'never';
-  const mins = Math.round((Date.now() - Date.parse(value)) / 60000);
+  const mins = Math.round((now - Date.parse(value)) / 60000);
   if (mins < 1) return 'just now';
   if (mins < 60) return `${mins} min ago`;
   if (mins < 1440) return `${Math.round(mins / 60)} h ago`;
@@ -81,9 +81,9 @@ function Meter({ title, used, quota, display, note, projected }: { title: string
 }
 
 export function StorageHealth() {
-  const [health, setHealth] = useState<Health | null>(null), [error, setError] = useState('');
+  const [health, setHealth] = useState<Health | null>(null), [error, setError] = useState(''), [now, setNow] = useState(0);
   useEffect(() => foregroundPoll(() => {
-    readJson<Health>('/api/storage-health').then(data => { setHealth(data); setError(''); }).catch(e => setError(e instanceof Error && e.message ? e.message : 'This page could not load.'));
+    readJson<Health>('/api/storage-health').then(data => { setHealth(data); setNow(Date.now()); setError(''); }).catch(e => setError(e instanceof Error && e.message ? e.message : 'This page could not load.'));
   }, 300000), []);
   if (error && !health) return <section className="setting-section"><p role="alert" className="device-notice">{error}</p></section>;
   if (!health) return <section className="setting-section"><div className="page-loading" role="status" aria-busy="true" aria-label="Loading"><div className="page-loading-grid" aria-hidden="true">{Array.from({ length: 2 }, (_, i) => <div className="skeleton-card shimmer" key={i}><span /><span /><span /></div>)}</div></div></section>;
@@ -92,7 +92,7 @@ export function StorageHealth() {
   const jobList = health.jobs.filter(j => !j.id.startsWith('command:')).map(j => {
     const device = j.id.startsWith('history:') ? names[j.id.slice(8)] : undefined;
     const label = j.id.startsWith('history:') ? (device ? `${device} · history refill` : 'Smart device history refill') : jobNames[j.id] ?? j.id.replace(/[_-]+/g, ' ').replace(/^./, c => c.toUpperCase());
-    const paused = budgetPaused(j.error), stale = !j.last_success || Date.now() - Date.parse(j.last_success) > 6 * 3600000;
+    const paused = budgetPaused(j.error), stale = !j.last_success || now - Date.parse(j.last_success) > 6 * 3600000;
     const state = j.error && !paused ? 'problem' : paused ? 'paused' : j.id.startsWith('history:') ? 'ok' : stale && j.last_success ? 'late' : j.last_success ? 'ok' : 'late';
     return { ...j, label, state };
   });
@@ -149,8 +149,8 @@ export function StorageHealth() {
     <p className="storage-lead">{attention.length ? `${healthy.length} of ${jobList.length} are running normally. ${attention.length} need a look:` : `All ${jobList.length} are running normally.`}</p>
     {!!attention.length && <ul className="storage-list">{attention.map(j => <li key={j.id} data-state={j.state}>
       <span>{j.state === 'paused' ? <PauseCircle aria-hidden /> : <TriangleAlert aria-hidden />}{j.label}</span>
-      <span>{j.error ? friendlyError(j.error) : `Last ran ${when(j.last_success)}`}{j.last_success && j.error ? ` · last worked ${when(j.last_success)}` : ''}</span></li>)}</ul>}
+      <span>{j.error ? friendlyError(j.error) : `Last ran ${when(j.last_success, now)}`}{j.last_success && j.error ? ` · last worked ${when(j.last_success, now)}` : ''}</span></li>)}</ul>}
     {!!healthy.length && <details className="storage-group"><summary><span>Show the {healthy.length} healthy tasks</span><em>all fine</em></summary>
-      <ul>{healthy.map(j => <li key={j.id}><span>{j.label}</span><span>Last ran {when(j.last_success)}</span></li>)}</ul></details>}
+      <ul>{healthy.map(j => <li key={j.id}><span>{j.label}</span><span>Last ran {when(j.last_success, now)}</span></li>)}</ul></details>}
   </section>;
 }
