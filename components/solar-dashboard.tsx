@@ -31,6 +31,7 @@ import type { Settings } from '@/lib/settings';
 import { BatteryHealth } from './battery-health';
 import { ChartAlternative, LoadingCards, EmptyState } from './presentation';
 import { chartTooltip as tooltipStyle, chartTick as tick, tooltipTrigger } from '@/lib/chart-theme';
+import { StatusHero } from '@/components/energy/status-hero';
 import { ENERGY_TABS, ENERGY_TAB_LABELS, legacyEnergyTab, type EnergyTab } from '@/lib/energy-tabs';
 import { solarBucketVerdict, todayVerdict } from '@/lib/energy-insights';
 import { PeriodBar } from './energy/period-bar';
@@ -972,10 +973,21 @@ const REPORT_RANGES = [
   ['month', 'This month'],
   ['year', 'This year'],
 ] as const;
-export function SolarDashboard({ live, settings, pin }: { live: DessSnapshot | null; settings: Settings; pin: Pin }) {
+export function SolarDashboard({
+  live,
+  settings,
+  pin,
+  fixedTab,
+}: {
+  live: DessSnapshot | null;
+  settings: Settings;
+  pin: Pin;
+  fixedTab?: EnergyTab;
+}) {
   const [entity, setEntity] = useUrlState('entity', '', ['', 'battery', 'solar', 'grid', 'home']);
   const [section, setSection] = useUrlState('section', 'today', ENERGY_TABS);
-  const tab = section as EnergyTab;
+  // Battery, Grid and Costs are their own pages; the Solar page keeps Today and Trends.
+  const tab = fixedTab ?? (section === 'trends' ? 'trends' : 'today');
   const [reportRange, setRange] = useUrlState('reportPeriod', 'month', ['today', 'month', 'year']),
     [year, setYear] = useUrlState('year', localDate().slice(0, 4)),
     [weekEnd, setWeekEnd] = useUrlState('weekEnd', localDate());
@@ -984,13 +996,22 @@ export function SolarDashboard({ live, settings, pin }: { live: DessSnapshot | n
   useEffect(() => {
     const params = new URL(location.href).searchParams,
       target = legacyEnergyTab(params.get('section'), params.get('report'), params.get('chart'));
+    const requested = target ?? params.get('section');
+    if (!fixedTab && (requested === 'battery' || requested === 'grid' || requested === 'costs')) {
+      const next = new URL(`/${requested}`, location.href);
+      params.forEach((value, key) => {
+        if (key !== 'section' && key !== 'report') next.searchParams.set(key, value);
+      });
+      location.replace(next.pathname + next.search);
+      return;
+    }
     if (!target) return;
     const url = new URL(location.href);
     url.searchParams.set('section', target);
     url.searchParams.delete('report');
     history.replaceState(history.state, '', url);
     window.dispatchEvent(new Event('photon-navigation'));
-  }, []);
+  }, [fixedTab]);
   useEffect(() => {
     const id = new URL(location.href).searchParams.get('chart');
     if (id)
@@ -1043,13 +1064,15 @@ export function SolarDashboard({ live, settings, pin }: { live: DessSnapshot | n
   const unavailable = needsReports && !reports;
   return (
     <>
-      <nav className="section-tabs energy-tabs" aria-label="Energy sections">
-        {ENERGY_TABS.map((id) => (
-          <button key={id} aria-pressed={tab === id} onClick={() => setSection(id, true)}>
-            {ENERGY_TAB_LABELS[id]}
-          </button>
-        ))}
-      </nav>
+      {!fixedTab && (
+        <nav className="section-tabs energy-tabs" aria-label="Solar sections">
+          {(['today', 'trends'] as const).map((id) => (
+            <button key={id} aria-pressed={tab === id} onClick={() => setSection(id, true)}>
+              {ENERGY_TAB_LABELS[id]}
+            </button>
+          ))}
+        </nav>
+      )}
       {needsReports && reports && loading && (
         <p className="report-footnote" role="status">
           Updating saved report…
@@ -1116,6 +1139,7 @@ export function SolarDashboard({ live, settings, pin }: { live: DessSnapshot | n
         )}
         {tab === 'battery' && (
           <>
+            <StatusHero kind="battery" live={live} reserve={settings.threshold} capacity={settings.capacity} />
             <div className="battery-grid">
               <BatteryWindow live={live} settings={settings} pin={pin} />
               <ChargeHistory settings={settings} pin={pin} />
@@ -1143,6 +1167,7 @@ export function SolarDashboard({ live, settings, pin }: { live: DessSnapshot | n
         )}
         {tab === 'grid' && (
           <>
+            <StatusHero kind="grid" live={live} />
             <GridHealth />
             <EnergyDetail key="grid" embedded entity="grid" onClose={() => undefined} live={live} settings={settings} />
             <EventsPanel />

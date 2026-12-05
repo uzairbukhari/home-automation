@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState, type ReactNode, type ComponentProps } from 'react';
+import { Fragment, useEffect, useState, type ReactNode, type ComponentProps } from 'react';
 // Use the public router directly: this build loses the private exports
 // loaded dynamically by next/link in production (navigation and prefetch).
 export function OfflineLink({ href, onClick, ...props }: ComponentProps<'a'>) {
@@ -49,20 +49,48 @@ export function OfflineLink({ href, onClick, ...props }: ComponentProps<'a'>) {
 const Link = OfflineLink;
 import { usePathname, useRouter } from 'next/navigation';
 import { LogoMark } from '@/components/logo-mark';
-import { House, SunMedium, SlidersHorizontal, Settings2, Workflow } from 'lucide-react';
-export type AppPage = 'overview' | 'solar' | 'devices' | 'settings' | 'automations' | 'reports';
+import {
+  House,
+  SunMedium,
+  SlidersHorizontal,
+  Settings2,
+  Workflow,
+  BatteryMedium,
+  PlugZap,
+  Wallet,
+  Ellipsis,
+} from 'lucide-react';
+export type AppPage =
+  | 'overview'
+  | 'solar'
+  | 'battery'
+  | 'grid'
+  | 'costs'
+  | 'devices'
+  | 'settings'
+  | 'automations'
+  | 'reports';
 const destinations = [
-  { page: 'overview', title: 'Home', href: '/', icon: House },
-  { page: 'devices', title: 'Devices', href: '/devices', icon: SlidersHorizontal },
-  { page: 'solar', title: 'Energy', href: '/solar', icon: SunMedium },
-  { page: 'automations', title: 'Rules', href: '/automations', icon: Workflow },
+  { page: 'overview', title: 'Home', href: '/', icon: House, group: '' },
+  { page: 'solar', title: 'Solar', href: '/solar', icon: SunMedium, group: 'Energy' },
+  { page: 'battery', title: 'Battery', href: '/battery', icon: BatteryMedium, group: 'Energy' },
+  { page: 'grid', title: 'Grid', href: '/grid', icon: PlugZap, group: 'Energy' },
+  { page: 'costs', title: 'Costs', href: '/costs', icon: Wallet, group: 'Energy' },
+  { page: 'devices', title: 'Devices', href: '/devices', icon: SlidersHorizontal, group: 'Home' },
+  { page: 'automations', title: 'Rules', href: '/automations', icon: Workflow, group: 'Home' },
 ] as const;
+// Phone bottom bar: the three energy pages plus Home; everything else sits under More.
+const phoneMain = ['/', '/battery', '/grid', '/costs'];
 export function PhotonShell({ children }: { children: ReactNode }) {
   const path = usePathname(),
-    [pending, setPending] = useState<string | null>(null);
+    [pending, setPending] = useState<string | null>(null),
+    [more, setMore] = useState(false);
   const selected = path === '/reports' ? '/solar' : path;
   useEffect(() => {
-    queueMicrotask(() => setPending(null));
+    queueMicrotask(() => {
+      setPending(null);
+      setMore(false);
+    });
   }, [path]);
   const title =
     path === '/settings'
@@ -99,20 +127,55 @@ export function PhotonShell({ children }: { children: ReactNode }) {
           </span>
         </Link>
         <nav className="app-navigation" aria-label="Main navigation">
-          {destinations.map(({ title, href, icon: Icon }) => (
-            <Link
-              key={href}
-              href={href}
-              aria-current={(pending ?? selected) === href ? 'page' : undefined}
-              onClick={(e) => {
-                if (!e.defaultPrevented && !e.metaKey && !e.ctrlKey && href !== path) setPending(href);
-              }}
-            >
-              <Icon />
-              <span>{title}</span>
-            </Link>
+          {destinations.map(({ title, href, icon: Icon, group }, index) => (
+            <Fragment key={href}>
+              {group && group !== destinations[index - 1]?.group && (
+                <span className="nav-group" aria-hidden="true">
+                  {group}
+                </span>
+              )}
+              <Link
+                href={href}
+                className={phoneMain.includes(href) ? undefined : 'nav-secondary'}
+                aria-current={(pending ?? selected) === href ? 'page' : undefined}
+                onClick={(e) => {
+                  if (!e.defaultPrevented && !e.metaKey && !e.ctrlKey && href !== path) setPending(href);
+                }}
+              >
+                <Icon />
+                <span>{title}</span>
+              </Link>
+            </Fragment>
           ))}
+          <button
+            type="button"
+            className="nav-more"
+            aria-expanded={more}
+            aria-haspopup="true"
+            data-active={
+              destinations.some((d) => !phoneMain.includes(d.href) && d.href === selected) || path === '/settings'
+                ? 'true'
+                : undefined
+            }
+            onClick={() => setMore((v) => !v)}
+          >
+            <Ellipsis />
+            <span>More</span>
+          </button>
         </nav>
+        {more && (
+          <div className="nav-more-sheet" role="menu" aria-label="More">
+            {[
+              ...destinations.filter((d) => !phoneMain.includes(d.href)),
+              { title: 'Settings', href: '/settings', icon: Settings2 },
+            ].map(({ title, href, icon: Icon }) => (
+              <Link key={href} href={href} role="menuitem" aria-current={selected === href ? 'page' : undefined}>
+                <Icon />
+                <span>{title}</span>
+              </Link>
+            ))}
+          </div>
+        )}
         <div className="sidebar-bottom">
           <span className="sidebar-home">
             <span className="status-dot live" />

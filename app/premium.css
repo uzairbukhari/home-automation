@@ -3415,3 +3415,165 @@ select {
   font-size: 0.8125rem;
   font-variant-numeric: tabular-nums;
 }
+
+/* Grouped navigation: Energy and Home groups on desktop, bottom bar with More on phones. */
+.nav-group {
+  padding: 14px 16px 2px;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+.nav-more,
+.nav-more-sheet {
+  display: none;
+}
+@media (max-width: 767px) {
+  .nav-group {
+    display: none;
+  }
+  .app-navigation {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .app-navigation a.nav-secondary {
+    display: none;
+  }
+  .nav-more {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    min-height: 56px;
+    padding: 6px 4px;
+    border: 0;
+    border-radius: 12px;
+    background: transparent;
+    color: var(--muted-foreground);
+    font: inherit;
+    font-size: 0.75rem;
+    font-weight: 550;
+    cursor: pointer;
+  }
+  .nav-more svg {
+    width: 21px;
+    height: 21px;
+  }
+  .nav-more[aria-expanded='true'],
+  .nav-more[data-active='true'] {
+    background: var(--accent);
+    color: var(--primary);
+  }
+  .nav-more-sheet {
+    position: fixed;
+    right: 12px;
+    bottom: calc(84px + env(safe-area-inset-bottom));
+    z-index: 45;
+    display: flex;
+    flex-direction: column;
+    min-width: 200px;
+    padding: 6px;
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    background: var(--card);
+    box-shadow: 0 12px 32px rgb(0 0 0 / 0.45);
+  }
+  .nav-more-sheet a {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-height: 48px;
+    padding: 0 14px;
+    border-radius: 10px;
+    color: var(--foreground);
+    text-decoration: none;
+    font-weight: 550;
+  }
+  .nav-more-sheet a[aria-current='page'] {
+    background: var(--accent);
+    color: var(--primary);
+  }
+  .nav-more-sheet svg {
+    width: 20px;
+    height: 20px;
+  }
+}
+@media (min-width: 768px) and (max-width: 1023px) {
+  .nav-group {
+    display: none;
+  }
+}
+
+/* Status hero: the big answer at the top of Battery and Grid. */
+.status-hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 20px;
+  padding: 22px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--card);
+}
+.status-hero-icon {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 18px;
+  background: var(--accent);
+  color: var(--primary);
+}
+.status-hero[data-tone='warn'] .status-hero-icon {
+  color: var(--status-warn, #d97706);
+}
+.status-hero-icon svg {
+  width: 32px;
+  height: 32px;
+}
+.status-hero-text {
+  display: grid;
+  gap: 4px;
+  flex: 1 1 260px;
+  min-width: 0;
+}
+.status-hero-text small {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--primary);
+}
+.status-hero[data-tone='warn'] .status-hero-text small {
+  color: var(--status-warn, #d97706);
+}
+.status-hero-title {
+  margin: 0;
+  font-size: clamp(1.5rem, 4vw, 1.9rem);
+  font-weight: 700;
+}
+.status-hero-text span {
+  font-size: 0.8125rem;
+  color: var(--muted-foreground);
+}
+.status-hero-stats {
+  display: flex;
+  gap: 10px;
+  margin: 0;
+  flex-wrap: wrap;
+}
+.status-hero-stats div {
+  min-width: 96px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--muted);
+}
+.status-hero-stats dt {
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+}
+.status-hero-stats dd {
+  margin: 2px 0 0;
+  font-size: 1.15rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}

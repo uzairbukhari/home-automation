@@ -53,25 +53,28 @@ private fun clock(text: String, pattern: String): String = runCatching {
     DateTimeFormatter.ofPattern(pattern, Locale.US).withZone(ZoneId.systemDefault()).format(Instant.parse(text))
 }.getOrDefault(text.take(10))
 
+enum class EnergySection(val title: String) { Solar("Solar"), Battery("Battery"), Costs("Costs") }
+
 @Composable
-fun EnergyScreen(model: EnergyViewModel) {
+fun EnergyScreen(model: EnergyViewModel, section: EnergySection = EnergySection.Solar) {
     var tab by rememberSaveable { mutableStateOf(0) }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Text(
-            "Energy",
+            section.title,
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onBackground,
             modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 8.dp),
         )
-        TabRow(selectedTabIndex = tab, containerColor = MaterialTheme.colorScheme.background) {
-            listOf("Power", "Totals", "Battery", "Appliances").forEachIndexed { i, name -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(name) }) }
-        }
-        when (tab) {
-            0 -> PowerTab(model)
-            1 -> TotalsTab(model)
-            2 -> BatteryTab(model)
-            else -> AppliancesTab(model)
+        when (section) {
+            EnergySection.Solar -> {
+                TabRow(selectedTabIndex = tab, containerColor = MaterialTheme.colorScheme.background) {
+                    listOf("Power", "Totals").forEachIndexed { i, name -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(name) }) }
+                }
+                if (tab == 0) PowerTab(model) else TotalsTab(model)
+            }
+            EnergySection.Battery -> BatteryTab(model)
+            EnergySection.Costs -> AppliancesTab(model)
         }
     }
 }

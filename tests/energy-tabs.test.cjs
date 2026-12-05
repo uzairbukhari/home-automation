@@ -53,7 +53,7 @@ test('bucket verdict totals solar and names the best period', () => {
     null,
   );
 });
-test('Energy renders the five tabs with a verdict and headline numbers on Today', () => {
+test('Solar renders Today and Trends with a verdict and headline numbers on Today', () => {
   const Module = require('node:module'),
     load = Module._load;
   Module._load = function (name, ...args) {
@@ -84,8 +84,7 @@ test('Energy renders the five tabs with a verdict and headline numbers on Today'
   } finally {
     Module._load = load;
   }
-  for (const label of ['Today', 'Trends', 'Battery', 'Grid', 'Costs'])
-    assert.ok(html.includes(`>${label}</button>`), label);
+  for (const label of ['Today', 'Trends']) assert.ok(html.includes(`>${label}</button>`), label);
   assert.match(html, /covered 83% of today&#x27;s use; 1\.1 kWh came from the grid/);
   assert.match(html, /Self-sufficiency/);
   assert.match(html, /aria-label="Previous period"/);

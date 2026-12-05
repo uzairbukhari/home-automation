@@ -111,9 +111,7 @@ function ConnectionsPanel({ embedded = false }: { embedded?: boolean }) {
   const content = (
     <div className="settings-body">
       <ProviderStatusList />
-      <p className="source-note">
-        Your logins are encrypted on the server. Once saved, they are never shown again.
-      </p>
+      <p className="source-note">Your logins are encrypted on the server. Once saved, they are never shown again.</p>
       <div className="setting-section credential-section">
         <div className="setting-heading">
           <span>Solar inverter (DessMonitor)</span>
@@ -169,11 +167,14 @@ function ConnectionsPanel({ embedded = false }: { embedded?: boolean }) {
                 autoComplete="off"
                 value={companyKey}
                 onChange={(event) => setCompanyKey(event.target.value)}
-                placeholder={configured ? 'Type a new key to replace the saved one' : 'The key your inverter maker gave you'}
+                placeholder={
+                  configured ? 'Type a new key to replace the saved one' : 'The key your inverter maker gave you'
+                }
               />
             </label>
             <p className="source-note">
-              With these, Photon can read your inverter. Changing inverter settings from the app is switched on separately on the server.
+              With these, Photon can read your inverter. Changing inverter settings from the app is switched on
+              separately on the server.
             </p>
           </>
         )}
@@ -218,7 +219,8 @@ export default function Dashboard({ viewerName, page = 'overview' }: { viewerNam
   const offline = useOffline();
   const [connection, setConnection, closeConnection] = useUrlState('connection', '');
   const [settingsCategory] = useUrlState('category', '');
-  const needsSolar = page === 'overview' || page === 'solar',
+  const solarPages = ['solar', 'battery', 'grid', 'costs'],
+    needsSolar = page === 'overview' || solarPages.includes(page),
     needsTuya =
       page === 'overview' || page === 'devices' || (page === 'settings' && settingsCategory === 'notifications');
   const [syncNote, setSyncNote] = useState('');
@@ -520,15 +522,20 @@ export default function Dashboard({ viewerName, page = 'overview' }: { viewerNam
             )}
         </>
       )}
-      {page === 'solar' && (
+      {solarPages.includes(page) && (
         <Suspense
           fallback={
             <div className="screen-loading" role="status">
-              Loading Energy…
+              Loading…
             </div>
           }
         >
-          <SolarDashboard live={live} settings={settings} pin={pin} />
+          <SolarDashboard
+            live={live}
+            settings={settings}
+            pin={pin}
+            fixedTab={page === 'battery' || page === 'grid' || page === 'costs' ? page : undefined}
+          />
         </Suspense>
       )}
       {page === 'devices' && (
