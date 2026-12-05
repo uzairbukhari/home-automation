@@ -163,3 +163,22 @@ data class BatteryStats(
     val healthDays: Int = 0,
     val daily: List<BatteryDay> = emptyList(),
 )
+
+/** GET /api/solar/grid */
+@Serializable
+data class GridOutage(val start: String = "", val end: String = "", val minutes: Int = 0, val homeKwh: Double? = null)
+
+@Serializable
+data class GridVoltage(val min: Double = 0.0, val max: Double = 0.0, val avg: Double = 0.0)
+
+@Serializable
+data class GridDayStats(
+    val date: String = "",
+    val downMinutes: Int = 0,
+    val outages: List<GridOutage> = emptyList(),
+    val carriedKwh: Double? = null,
+    val voltage: GridVoltage? = null,
+)
+
+@Serializable
+data class GridResponse(val days: List<GridDayStats> = emptyList())

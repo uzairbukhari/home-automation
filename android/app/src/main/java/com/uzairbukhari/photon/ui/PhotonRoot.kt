@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BatteryFull
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Payments
@@ -58,6 +59,7 @@ import com.uzairbukhari.photon.Graph
 private enum class Tab(val label: String, val icon: ImageVector) {
     Overview("Home", Icons.Filled.Home),
     Battery("Battery", Icons.Filled.BatteryFull),
+    Grid("Grid", Icons.Filled.Bolt),
     Costs("Costs", Icons.Filled.Payments),
     Energy("Solar", Icons.Filled.WbSunny),
     Devices("Devices", Icons.Filled.Devices),
@@ -66,8 +68,8 @@ private enum class Tab(val label: String, val icon: ImageVector) {
 }
 
 // Bottom bar: the main pages, then More for the rest.
-private val mainTabs = listOf(Tab.Overview, Tab.Battery, Tab.Costs, Tab.Energy)
-private val moreTabs = listOf(Tab.Devices, Tab.Automations, Tab.Settings)
+private val mainTabs = listOf(Tab.Overview, Tab.Battery, Tab.Grid, Tab.Costs)
+private val moreTabs = listOf(Tab.Energy, Tab.Devices, Tab.Automations, Tab.Settings)
 
 @Composable
 fun PhotonRoot(graph: Graph) {
@@ -148,12 +150,13 @@ private fun SignedInApp(graph: Graph) {
                     val model: OverviewViewModel = viewModel(factory = OverviewViewModel.factory(graph))
                     OverviewScreen(model, scenarios) { tab = Tab.Automations }
                 }
-                Tab.Energy, Tab.Battery, Tab.Costs -> {
+                Tab.Energy, Tab.Battery, Tab.Grid, Tab.Costs -> {
                     val model: EnergyViewModel = viewModel(factory = EnergyViewModel.factory(graph))
                     EnergyScreen(
                         model,
                         when (tab) {
                             Tab.Battery -> EnergySection.Battery
+                            Tab.Grid -> EnergySection.Grid
                             Tab.Costs -> EnergySection.Costs
                             else -> EnergySection.Solar
                         },

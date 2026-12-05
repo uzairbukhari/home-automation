@@ -53,7 +53,7 @@ private fun clock(text: String, pattern: String): String = runCatching {
     DateTimeFormatter.ofPattern(pattern, Locale.US).withZone(ZoneId.systemDefault()).format(Instant.parse(text))
 }.getOrDefault(text.take(10))
 
-enum class EnergySection(val title: String) { Solar("Solar"), Battery("Battery"), Costs("Costs") }
+enum class EnergySection(val title: String) { Solar("Solar"), Battery("Battery"), Grid("Grid"), Costs("Costs") }
 
 @Composable
 fun EnergyScreen(model: EnergyViewModel, section: EnergySection = EnergySection.Solar) {
@@ -74,6 +74,7 @@ fun EnergyScreen(model: EnergyViewModel, section: EnergySection = EnergySection.
                 if (tab == 0) PowerTab(model) else TotalsTab(model)
             }
             EnergySection.Battery -> BatteryTab(model)
+            EnergySection.Grid -> GridTab(model)
             EnergySection.Costs -> AppliancesTab(model)
         }
     }
@@ -285,6 +286,47 @@ private fun BatteryRow(label: String, value: String) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(label, Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(value, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+    }
+}
+
+private fun minutesText(minutes: Int): String =
+    if (minutes < 60) "$minutes min" else "${minutes / 60} h ${"%02d".format(minutes % 60)} min"
+
+@Composable
+private fun GridTab(model: EnergyViewModel) {
+    val state by model.grid.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { model.loadGrid(7) }
+    ScrollColumn {
+        Loading(state) { response ->
+            val days = response.days
+            val outages = days.flatMap { it.outages }.sortedByDescending { it.start }
+            val down = days.sumOf { it.downMinutes }
+            Card {
+                Text(
+                    if (outages.isEmpty()) "No power cuts in the last 7 days" else "${outages.size} power cuts, ${minutesText(down)} without grid in 7 days",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (outages.isEmpty()) Hues.Battery else Hues.Warning,
+                )
+                days.lastOrNull()?.voltage?.let {
+                    Note("Today: ${num(it.avg, 0)} V on average, between ${num(it.min, 0)} and ${num(it.max, 0)} V. Safe range is about 198 to 242 V.")
+                }
+            }
+            if (days.isNotEmpty()) Card {
+                Text("Time without grid, hours per day", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                BarChart(days.map { it.date.takeLast(5) }, listOf(ChartSeries("Hours off", Hues.Warning, days.map { it.downMinutes / 60.0 })), "hours without grid")
+            }
+            if (outages.isNotEmpty()) Card {
+                Text("Power cut log", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                outages.take(12).forEach { cut ->
+                    BatteryRow(
+                        clock(cut.start, "d MMM, HH:mm"),
+                        minutesText(cut.minutes) + (cut.homeKwh?.let { " · ${num(it, 1)} kWh from battery" } ?: ""),
+                    )
+                }
+            }
+            Note("From the inverter's own grid readings. Below 100 V counts as the grid being off.")
+        }
     }
 }
 

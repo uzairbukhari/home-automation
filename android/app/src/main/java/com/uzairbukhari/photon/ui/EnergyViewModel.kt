@@ -7,6 +7,7 @@ import com.uzairbukhari.photon.Graph
 import com.uzairbukhari.photon.data.AppJson
 import com.uzairbukhari.photon.data.AppliancesReport
 import com.uzairbukhari.photon.data.BatteryStats
+import com.uzairbukhari.photon.data.GridResponse
 import com.uzairbukhari.photon.data.HistoryResponse
 import com.uzairbukhari.photon.data.ReportsResponse
 import kotlinx.coroutines.Job
@@ -27,10 +28,12 @@ class EnergyViewModel(private val graph: Graph) : ViewModel() {
     private val _reports = MutableStateFlow(Section<ReportsResponse>())
     private val _appliances = MutableStateFlow(Section<AppliancesReport>())
     private val _battery = MutableStateFlow(Section<BatteryStats>())
+    private val _grid = MutableStateFlow(Section<GridResponse>())
     val history: StateFlow<Section<HistoryResponse>> = _history.asStateFlow()
     val reports: StateFlow<Section<ReportsResponse>> = _reports.asStateFlow()
     val appliances: StateFlow<Section<AppliancesReport>> = _appliances.asStateFlow()
     val battery: StateFlow<Section<BatteryStats>> = _battery.asStateFlow()
+    val grid: StateFlow<Section<GridResponse>> = _grid.asStateFlow()
     private val jobs = mutableMapOf<String, Job>()
 
     private fun <T> load(slot: String, flow: MutableStateFlow<Section<T>>, path: String, decode: (String) -> T) {
@@ -50,6 +53,7 @@ class EnergyViewModel(private val graph: Graph) : ViewModel() {
     fun loadReports(year: String? = null) =
         load("reports", _reports, "/api/solar/reports" + (year?.let { "?year=$it" } ?: "")) { AppJson.decodeFromString<ReportsResponse>(it) }
     fun loadBattery() = load("battery", _battery, "/api/solar/battery") { AppJson.decodeFromString<BatteryStats>(it) }
+    fun loadGrid(days: Int = 7) = load("grid", _grid, "/api/solar/grid?days=$days") { AppJson.decodeFromString<GridResponse>(it) }
     fun loadAppliances(range: String) = load("appliances", _appliances, "/api/reports?range=$range") { AppJson.decodeFromString<AppliancesReport>(it) }
 
     companion object {
