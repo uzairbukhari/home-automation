@@ -60,7 +60,7 @@ import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun OverviewScreen(model: OverviewViewModel) {
+fun OverviewScreen(model: OverviewViewModel, scenarios: ScenariosViewModel, onOpenAutomations: () -> Unit) {
     val state by model.state.collectAsStateWithLifecycle()
     var showConnections by rememberSaveable { mutableStateOf(false) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -70,6 +70,15 @@ fun OverviewScreen(model: OverviewViewModel) {
             while (true) {
                 model.load()
                 delay(nextPollDelayMs(parseInstant(model.state.value.latest?.updatedAt)))
+            }
+        }
+    }
+
+    LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                scenarios.load()
+                delay(30_000)
             }
         }
     }
@@ -84,7 +93,7 @@ fun OverviewScreen(model: OverviewViewModel) {
             when {
                 state.loading -> Row(Modifier.fillMaxWidth().padding(48.dp), horizontalArrangement = Arrangement.Center) { CircularProgressIndicator() }
                 state.latest == null -> Banner(state.error ?: "No readings yet.", MaterialTheme.colorScheme.error)
-                else -> Content(state.latest!!, state, showConnections)
+                else -> Content(state.latest!!, state, showConnections, scenarios, onOpenAutomations)
             }
         }
     }
@@ -112,10 +121,11 @@ private fun Header(state: OverviewState, onRefresh: () -> Unit, onToggleConnecti
 }
 
 @Composable
-private fun Content(latest: SolarLatest, state: OverviewState, showConnections: Boolean) {
+private fun Content(latest: SolarLatest, state: OverviewState, showConnections: Boolean, scenarios: ScenariosViewModel, onOpenAutomations: () -> Unit) {
     val observed = parseInstant(latest.updatedAt)
     val fresh = !latest.stale && !isStale(observed) && !state.offline
     EnergyFlow(energySnapshot(latest, fresh), latest.today)
+    ModeCard(scenarios, onOpenAutomations)
 
     SolarCard(latest, fresh)
     BatteryCard(latest, fresh, state.settings.capacity, state.settings.threshold)

@@ -80,6 +80,7 @@ private fun SignedInApp(graph: Graph) {
     LaunchedEffect(Unit) {
         if (Build.VERSION.SDK_INT >= 33 && !Notifications.canPost(context)) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
+    val scenarios: ScenariosViewModel = viewModel(factory = ScenariosViewModel.factory(graph))
     var update by remember { mutableStateOf<VersionInfo?>(null) }
     LaunchedEffect(Unit) { update = UpdateChecker(graph.api).newer() }
     Scaffold(
@@ -116,7 +117,7 @@ private fun SignedInApp(graph: Graph) {
             when (tab) {
                 Tab.Overview -> {
                     val model: OverviewViewModel = viewModel(factory = OverviewViewModel.factory(graph))
-                    OverviewScreen(model)
+                    OverviewScreen(model, scenarios) { tab = Tab.Automations }
                 }
                 Tab.Energy -> {
                     val model: EnergyViewModel = viewModel(factory = EnergyViewModel.factory(graph))
@@ -129,7 +130,7 @@ private fun SignedInApp(graph: Graph) {
                 }
                 Tab.Automations -> {
                     val model: AutomationsViewModel = viewModel(factory = AutomationsViewModel.factory(graph))
-                    AutomationsScreen(model) { message -> scope.launch { snackbar.showSnackbar(message) } }
+                    AutomationsScreen(model, scenarios) { message -> scope.launch { snackbar.showSnackbar(message) } }
                 }
                 Tab.Settings -> {
                     val model: SettingsViewModel = viewModel(factory = SettingsViewModel.factory(graph))

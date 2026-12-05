@@ -21,6 +21,15 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.uzairbukhari.photon.data.Scenario
+import com.uzairbukhari.photon.data.ScenarioDo
+import com.uzairbukhari.photon.data.ScenarioSnapshot
+import com.uzairbukhari.photon.data.ScenarioThen
+import com.uzairbukhari.photon.data.defaultWhen
+import com.uzairbukhari.photon.data.scenarioSentence
+import com.uzairbukhari.photon.data.toJson
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 class PhotonTest {
     @Test fun serverAddressIsNormalised() {
@@ -228,5 +237,26 @@ class OverviewCardsTest {
         assertEquals("Charging 1.00 kW · full in 2 h 5 min", batteryStatus(60.0, 1000.0, true, 5.2, 39.0))
         assertTrue(batteryStatus(60.0, -1000.0, true, 5.2, 39.0).startsWith("Discharging 1.00 kW · "))
         assertEquals("Below reserve · discharging 0.50 kW", batteryStatus(30.0, -500.0, true, 5.2, 39.0))
+    }
+
+    @Test fun scenarioSentenceReadsLikeEnglish() {
+        val s = Scenario(id = "a", name = "Guard", whenRule = defaultWhen("heavy_load"), doRule = ScenarioDo("grid"), thenRule = ScenarioThen("clear", holdMinutes = 10))
+        assertEquals("When the home uses more than 1.5 kW and solar is under 0.3 kW, run the home on grid, then undo it when things are back to normal for 10 minutes.", scenarioSentence(s, emptyList()))
+    }
+
+    @Test fun scenarioIsSentWithoutNulls() {
+        val json = Scenario(id = "a", name = "Guard", whenRule = defaultWhen("battery_low"), doRule = ScenarioDo("battery"), thenRule = ScenarioThen("leave")).toJson()
+        val whenObj = json["when"]!!.jsonObject
+        assertEquals("battery_low", whenObj["kind"]!!.jsonPrimitive.content)
+        assertEquals("40", whenObj["soc"]!!.jsonPrimitive.content)
+        assertFalse(whenObj.containsKey("loadW"))
+    }
+
+    @Test fun scenarioSnapshotDecodes() {
+        val body = """{"writesEnabled":true,"manual":"auto","mode":"grid","gridBy":"Guard","activeCount":1,"scenarios":[{"id":"a","name":"Guard","enabled":true,"when":{"kind":"heavy_load","loadW":1500,"solarBelowW":300},"do":{"kind":"grid"},"then":{"kind":"clear","holdMinutes":10},"notify":true,"state":{"active":true,"reason":"Switched to Grid first"},"status":"acting"}]}"""
+        val snap = AppJson.decodeFromString<ScenarioSnapshot>(body)
+        assertEquals("grid", snap.mode)
+        assertEquals(1500, snap.scenarios.single().whenRule.loadW)
+        assertEquals("acting", snap.scenarios.single().status)
     }
 }
