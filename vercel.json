@@ -1,5 +1,8 @@
 {
   "framework": "nextjs",
   "installCommand": "npm ci",
-  "buildCommand": "([ \"$VERCEL_ENV\" != production ] || node scripts/turso.mjs migrate) && next build"
+  "buildCommand": "([ \"$VERCEL_ENV\" != production ] || node scripts/turso.mjs migrate) && next build",
+  "regions": [
+    "bom1"
+  ]
 }
