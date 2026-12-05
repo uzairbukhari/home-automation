@@ -3632,3 +3632,14 @@ select {
 .offline-group .device-row-reading {
   display: none;
 }
+
+/* Inner tabs on Battery, Grid and Costs. */
+.page-tabs {
+  margin: 4px 0 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.page-tabs button {
+  white-space: nowrap;
+  min-height: 44px;
+}
