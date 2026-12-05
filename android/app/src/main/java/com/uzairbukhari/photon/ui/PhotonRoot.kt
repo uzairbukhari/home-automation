@@ -8,7 +8,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BatteryFull
 import androidx.compose.material.icons.filled.Devices
+import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.Payments
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Tune
@@ -51,12 +56,18 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.uzairbukhari.photon.Graph
 
 private enum class Tab(val label: String, val icon: ImageVector) {
-    Overview("Overview", Icons.Filled.Home),
-    Energy("Energy", Icons.Filled.WbSunny),
+    Overview("Home", Icons.Filled.Home),
+    Battery("Battery", Icons.Filled.BatteryFull),
+    Costs("Costs", Icons.Filled.Payments),
+    Energy("Solar", Icons.Filled.WbSunny),
     Devices("Devices", Icons.Filled.Devices),
-    Automations("Automate", Icons.Filled.Tune),
+    Automations("Rules", Icons.Filled.Tune),
     Settings("Settings", Icons.Filled.Settings),
 }
+
+// Bottom bar: the main pages, then More for the rest.
+private val mainTabs = listOf(Tab.Overview, Tab.Battery, Tab.Costs, Tab.Energy)
+private val moreTabs = listOf(Tab.Devices, Tab.Automations, Tab.Settings)
 
 @Composable
 fun PhotonRoot(graph: Graph) {
@@ -72,6 +83,7 @@ fun PhotonRoot(graph: Graph) {
 @Composable
 private fun SignedInApp(graph: Graph) {
     var tab by rememberSaveable { mutableStateOf(Tab.Overview) }
+    var moreOpen by remember { mutableStateOf(false) }
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -90,7 +102,7 @@ private fun SignedInApp(graph: Graph) {
         contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
         bottomBar = {
             NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
-                Tab.entries.forEach { entry ->
+                mainTabs.forEach { entry ->
                     NavigationBarItem(
                         selected = tab == entry,
                         onClick = {
@@ -101,6 +113,23 @@ private fun SignedInApp(graph: Graph) {
                         label = { Text(entry.label, maxLines = 1) },
                     )
                 }
+                NavigationBarItem(
+                    selected = tab in moreTabs,
+                    onClick = { moreOpen = true },
+                    icon = {
+                        Icon(Icons.Filled.MoreHoriz, contentDescription = null)
+                        DropdownMenu(expanded = moreOpen, onDismissRequest = { moreOpen = false }) {
+                            moreTabs.forEach { entry ->
+                                DropdownMenuItem(
+                                    text = { Text(entry.label) },
+                                    leadingIcon = { Icon(entry.icon, contentDescription = null) },
+                                    onClick = { tab = entry; moreOpen = false },
+                                )
+                            }
+                        }
+                    },
+                    label = { Text("More", maxLines = 1) },
+                )
             }
         },
     ) { padding ->
@@ -119,9 +148,16 @@ private fun SignedInApp(graph: Graph) {
                     val model: OverviewViewModel = viewModel(factory = OverviewViewModel.factory(graph))
                     OverviewScreen(model, scenarios) { tab = Tab.Automations }
                 }
-                Tab.Energy -> {
+                Tab.Energy, Tab.Battery, Tab.Costs -> {
                     val model: EnergyViewModel = viewModel(factory = EnergyViewModel.factory(graph))
-                    EnergyScreen(model)
+                    EnergyScreen(
+                        model,
+                        when (tab) {
+                            Tab.Battery -> EnergySection.Battery
+                            Tab.Costs -> EnergySection.Costs
+                            else -> EnergySection.Solar
+                        },
+                    )
                 }
                 Tab.Devices -> {
                     val model: DevicesViewModel = viewModel(factory = DevicesViewModel.factory(graph))
