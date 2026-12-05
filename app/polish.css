@@ -388,3 +388,10 @@ html[data-theme='dark'] {
 .tariff-aside .tariff-slab-list > div { padding: 8px 10px; border-radius: 8px; }
 .tariff-aside .tariff-slab-list > div:nth-child(even) { background: color-mix(in oklab, var(--muted) 60%, transparent); }
 @media (max-width: 900px) { .billing-form { grid-template-columns: 1fr; } .billing-form > .tariff-aside { grid-column: 1; grid-row: auto; position: static; order: 5; } }
+
+/* Billing cycle picker (Costs > Devices) */
+.cycle-picker{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:4px 0 16px;padding:8px;border:1px solid var(--border);border-radius:16px}
+.cycle-picker>div{display:grid;text-align:center;gap:2px}
+.cycle-picker small{color:var(--muted-foreground,var(--muted))}
+.cycle-picker button{min-width:44px;min-height:44px;border-radius:12px;border:1px solid var(--border);background:transparent;color:inherit;font-size:1.4rem;cursor:pointer}
+.cycle-picker button:disabled{opacity:.35;cursor:default}

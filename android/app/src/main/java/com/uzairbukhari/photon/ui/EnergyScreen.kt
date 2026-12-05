@@ -21,6 +21,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -53,7 +54,7 @@ private fun clock(text: String, pattern: String): String = runCatching {
     DateTimeFormatter.ofPattern(pattern, Locale.US).withZone(ZoneId.systemDefault()).format(Instant.parse(text))
 }.getOrDefault(text.take(10))
 
-enum class EnergySection(val title: String) { Solar("Solar"), Battery("Battery"), Grid("Grid"), Costs("Costs") }
+enum class EnergySection(val title: String) { Solar("Solar"), Battery("Battery"), Grid("Grid"), Costs("Billing") }
 
 @Composable
 fun EnergyScreen(model: EnergyViewModel, section: EnergySection = EnergySection.Solar) {
@@ -343,24 +344,40 @@ private fun bucketSeries(buckets: List<Bucket>) = listOf(
 @Composable
 private fun AppliancesTab(model: EnergyViewModel) {
     val state by model.appliances.collectAsStateWithLifecycle()
-    var range by rememberSaveable { mutableStateOf("month") }
-    LaunchedEffect(range) { model.loadAppliances(range) }
+    var back by rememberSaveable { mutableStateOf(0) }
+    LaunchedEffect(back) { model.loadAppliances(back) }
     ScrollColumn {
-        RangeChips(APPLIANCE_RANGES, range) { range = it }
+        Card {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                TextButton(onClick = { back += 1 }, enabled = back < 36) { Text("‹", style = MaterialTheme.typography.headlineSmall) }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    val bill = state.data?.bill
+                    Text(
+                        if (bill != null && bill.cycleFrom.isNotBlank()) "${bill.cycleFrom} to ${state.data?.to}" else "Billing cycle",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        if (back == 0) "Current cycle" else if (back == 1) "1 cycle ago" else "$back cycles ago",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                TextButton(onClick = { back -= 1 }, enabled = back > 0) { Text("›", style = MaterialTheme.typography.headlineSmall) }
+            }
+        }
         Loading(state) { data ->
             Card {
-                Text("Whole home · ${data.from} to ${data.to}", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Stat("Home used", kwh(data.household.homeKwh), Home)
-                    Stat("From grid", kwh(data.household.gridKwh), Grid)
-                    Stat("Monitored", kwh(data.household.monitoredKwh), Hues.Battery)
+                    Stat("Current bill", rupees(data.bill.currentBill), Grid)
+                    Stat("Estimated savings", rupees(data.bill.savings), Solar)
                 }
-                data.household.warning?.let { Text(it, color = Hues.Warning, style = MaterialTheme.typography.bodySmall) }
-                if (data.household.partial) Note("Some days are missing, so totals are partial.")
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Stat("From grid", kwh(data.bill.gridKwh), Grid)
+                    Stat("From solar", kwh(data.bill.solarKwh), Solar)
+                }
             }
-            GroupCard("By room", data.rooms)
             GroupCard("By device", data.devices)
-            data.assumptions.forEach { Note(it) }
         }
     }
 }

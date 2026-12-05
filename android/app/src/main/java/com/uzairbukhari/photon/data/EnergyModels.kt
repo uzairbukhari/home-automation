@@ -112,6 +112,20 @@ data class Household(
     val warning: String? = null,
 )
 
+/** Current bill and estimated solar savings for one billing cycle (inside GET /api/reports). */
+@Serializable
+data class CycleBill(
+    val cycleFrom: String = "",
+    val cycleTo: String = "",
+    val current: Boolean = true,
+    val gridKwh: Double? = null,
+    val solarKwh: Double? = null,
+    val currentBill: Double? = null,
+    val savings: Double? = null,
+    val daysCovered: Int = 0,
+    val cycleDays: Int = 0,
+)
+
 /** GET /api/reports (appliance energy and cost) */
 @Serializable
 data class AppliancesReport(
@@ -122,6 +136,7 @@ data class AppliancesReport(
     val rooms: List<EnergyGroup> = emptyList(),
     val household: Household = Household(),
     val assumptions: List<String> = emptyList(),
+    val bill: CycleBill = CycleBill(),
 )
 
 @Serializable
