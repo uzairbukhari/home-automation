@@ -4,9 +4,13 @@ import { lookbackDays } from './provider-sync';
 import { localDate, shiftDate } from './measurements';
 import { TuyaProvider } from './providers/tuya';
 import { cachedDevices, storeTuyaLogs } from './tuya-store';
-import { STATISTICS_SOURCE, deviceStatistics } from './device-statistics';
+import { STATISTICS_SOURCE, COUNTER_SOURCE, deviceStatistics } from './device-statistics';
 
 export type Meter = { id: string; name: string };
+
+/** Appliances that really measure their own power, per the owner (2026-12-05). Matched on name or alias, case-insensitively. Everything else is left out of the energy ranking. */
+export const MONITORED_DEVICE_NAMES = ['geyser', 'bedroom ac', 'water motor', 'wifi smart meter pro'];
+export const isMonitoredName = (...names: Array<string | null | undefined>) => names.some(n => n && MONITORED_DEVICE_NAMES.includes(n.trim().toLowerCase()));
 
 /** The Tuya device that sees everything the grid delivers: flagged upstream, else a smart meter, else any energy meter. */
 export async function gridMeter(): Promise<Meter | null> {
@@ -21,7 +25,7 @@ export async function gridMeter(): Promise<Meter | null> {
 // increment many times, cannot inflate the total.
 const COUNTERS = ['forward_energy_total', 'total_forward_energy'];
 const INCREMENT = 'add_ele', INCREMENT_LOG = 'add_ele_log';
-export const METER_SOURCE = 'meter-counter';
+export const METER_SOURCE = COUNTER_SOURCE;
 const DAY = 86400000;
 
 /** Daily kWh from a cumulative register: each day's highest reading minus the previous day's. Independent of how often the meter reports. */
@@ -69,8 +73,8 @@ export async function counterDaily(meterId: string, from: string, to: string) {
  * Pull the meter's energy register from Tuya's report logs, one day window at a time, and turn it into daily kWh.
  * Resumable: progress is kept in tuya_sync, and a run stops before the host's time limit.
  */
-export async function meterHistoryStep(budgetMs = 25000) {
-  const meter = await gridMeter(); if (!meter) return { status: 'no_meter' };
+export async function meterHistoryStep(budgetMs = 25000, only?: Meter) {
+  const meter = only ?? await gridMeter(); if (!meter) return { status: 'no_meter' };
   const device = (await cachedDevices(true)).find(d => d.id === meter.id); if (!device) return { status: 'meter_not_cached' };
   const has = (c: string) => device.capabilities.some(cap => cap.code === c);
   const code = COUNTERS.find(has) ?? (has(INCREMENT) ? INCREMENT : null); if (!code) return { status: 'no_energy_register', codes: device.capabilities.map(c => c.code) };
@@ -78,11 +82,11 @@ export async function meterHistoryStep(budgetMs = 25000) {
   const incrementCap = device.capabilities.find(c => c.code === INCREMENT), target = code === INCREMENT && incrementCap ? { ...device, capabilities: [...device.capabilities, { ...incrementCap, code: INCREMENT_LOG }] } : device;
   let left = await historyCallsLeft();
   if (left < 1) return { status: 'budget_reached', meter: meter.name, code };
-  const statChunks = Math.min(2, left); left -= code === INCREMENT ? statChunks : 0;
-  const statistics = code === INCREMENT ? await deviceStatistics(device, INCREMENT, statChunks).catch(e => ({ written: 0, oldest: null, error: String(e), sample: null })) : null;
+  const statChunks = Math.min(2, left); left -= code === INCREMENT && !only ? statChunks : 0;
+  const statistics = code === INCREMENT && !only ? await deviceStatistics(device, INCREMENT, statChunks).catch(e => ({ written: 0, oldest: null, error: String(e), sample: null })) : null;
   const db = database(), key = `meter:${meter.id}`, provider = new TuyaProvider(), now = Date.now(), started = Date.now();
   const row = await db.prepare('SELECT from_ms,to_ms,cursor,covered_through FROM tuya_sync WHERE device_id=?').bind(key).first<{ from_ms: number | null; to_ms: number | null; cursor: string | null; covered_through: string | null }>();
-  const floor = now - Math.max(lookbackDays(), 90) * DAY, resume = row?.cursor && row.from_ms && row.to_ms ? row : null;
+  const floor = now - (only ? 8 : Math.max(lookbackDays(), 90)) * DAY, resume = row?.cursor && row.from_ms && row.to_ms ? row : null;
   let from = resume ? resume.from_ms! : row?.covered_through ? Math.max(floor, Date.parse(row.covered_through) - 3600_000) : floor, logs = 0, windows = 0, lastError: string | null = null, pending = resume?.cursor ?? '', pendingTo = resume?.to_ms ?? 0;
   const firstDate = localDate(from), save = (covered: number, cursor: string, windowTo: number) =>
     db.prepare('INSERT INTO tuya_sync(device_id,from_ms,to_ms,cursor,covered_through,error) VALUES (?,?,?,?,?,?) ON CONFLICT(device_id) DO UPDATE SET from_ms=excluded.from_ms,to_ms=excluded.to_ms,cursor=excluded.cursor,covered_through=excluded.covered_through,error=excluded.error')
@@ -110,4 +114,17 @@ export async function meterHistoryStep(budgetMs = 25000) {
   }
   const days = await writeCounterDays(meter.id, code, firstDate);
   return { status: from >= now ? 'caught_up' : 'in_progress', meter: meter.name, code, windows, logs, days, coveredThrough: new Date(Math.min(from, now)).toISOString(), error: lastError, statistics };
+}
+
+
+/** The other monitored appliances (geyser, AC, water motor): same log-to-daily-kWh pull as the grid meter, a share of the budget each. */
+export async function monitoredDevicesHistoryStep(budgetMs = 25000) {
+  const meter = await gridMeter().catch(() => null), started = Date.now();
+  const devices = (await cachedDevices(true)).filter(d => d.id !== meter?.id && isMonitoredName(d.name, d.alias) && d.capabilities.some(c => c.code === INCREMENT || COUNTERS.includes(c.code)));
+  const results: Array<Record<string, unknown>> = [];
+  for (const device of devices) {
+    const left = budgetMs - (Date.now() - started); if (left < 3000) break;
+    results.push(await meterHistoryStep(Math.floor(left / Math.max(1, devices.length - results.length)), { id: device.id, name: device.alias || device.name }));
+  }
+  return { status: 'ok', devices: devices.length, results };
 }

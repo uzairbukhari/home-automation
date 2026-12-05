@@ -25,3 +25,16 @@ test('Tuya daily statistics fill device energy where no verified energy row exis
  assert.ok(Math.abs(result.totalKwh-1.25)<1e-9);
  sqlite.close();
 });
+test('only the four power-monitoring appliances are charted, and a denied statistics service is not retried for a day',async()=>{
+ const {isMonitoredName}=require('../lib/meter-history.ts'),{statisticsDenied,noteStatisticsError}=require('../lib/device-statistics.ts');
+ const {sqlite}=database();
+ try{
+  for(const name of ['Geyser','Bedroom AC','Water Motor','WIFI Smart Meter Pro'])assert.equal(isMonitoredName(name),true,name);
+  assert.equal(isMonitoredName('Inverter Cooling Fan'),false);assert.equal(isMonitoredName('Bedroom Switch Board'),false);assert.equal(isMonitoredName('Switch','water motor'),true);
+  assert.equal(await statisticsDenied(),false);
+  await noteStatisticsError('Tuya 28841101: No permissions. This API is not subscribed.');
+  assert.equal(await statisticsDenied(),true);
+  await noteStatisticsError(null);
+  assert.equal(await statisticsDenied(),false);
+ }finally{sqlite.close();}
+});

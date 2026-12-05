@@ -10,7 +10,7 @@ import { applyRoomOverrides, collectTuya, storeTuyaLogs } from './tuya-store';
 import { cachedSnapshot, saveSnapshot, saveSamples, saveRawFields, syncPeriods } from './solar-store';
 import { STORAGE_PRUNE_BYTES, storageBytes } from './backfill-ledger';
 import { alarmsUnit, documentsUnit, lookbackDays, tuyaEventsUnit } from './provider-sync';
-import { meterHistoryStep } from './meter-history';
+import { meterHistoryStep, monitoredDevicesHistoryStep } from './meter-history';
 import { deviceHourlyStep } from './device-hourly';
 import { deviceStatisticsStep } from './device-statistics';
 import { evaluateAutomations } from './automations';
@@ -91,6 +91,7 @@ export async function maintainCollection(){
       await dueWork('solar-period-backfill',300000,backfillPeriodUnit);
       await dueWork('history-unit',300000,historyUnit);
       try{await dueWork('meter-history',1800000,()=>meterHistoryStep());}catch{/* The job row keeps the error; other maintenance still runs. */}
+      try{await dueWork('monitored-device-history',1800000,()=>monitoredDevicesHistoryStep());}catch{/* Same: the job row keeps the error. */}
       try{await dueWork('device-statistics',1800000,()=>deviceStatisticsStep());}catch{/* Same: the job row keeps the error. */}
       try{await dueWork('device-hourly',1800000,()=>deviceHourlyStep());}catch{/* Same: the job row keeps the error. */}
       for(const [id,interval,unit] of [['provider-documents',86400000,documentsUnit],['dessmonitor-alarms',3600000,alarmsUnit],['tuya-events',300000,tuyaEventsUnit]] as const){try{await dueWork(id,interval,unit);}catch{/* Job health and the backfill ledger carry the error; later steps still run. */}}
