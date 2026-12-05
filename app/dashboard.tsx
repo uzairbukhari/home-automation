@@ -22,6 +22,7 @@ import { readJson, foregroundPoll, scheduledPoll, recall, remember } from '@/lib
 import { nextPollDelay, toSnapshot } from '@/lib/energy-flow';
 import { SolarCard, BatteryCard } from '@/components/energy-cards';
 import { EnergyScene } from '@/components/energy-scene/energy-scene';
+import { ModePanel } from '@/components/mode-panel';
 
 import { useFavorites } from '@/hooks/use-favorites';
 import { energyTabForChart } from '@/lib/energy-tabs';
@@ -448,6 +449,7 @@ export default function Dashboard({ viewerName, page = 'overview' }: { viewerNam
               />
             </div>
           </section>
+          <ModePanel />
           {Boolean(pinnedDevices.length) && (
             <DevicesDashboard
               compact

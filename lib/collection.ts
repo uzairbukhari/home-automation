@@ -1,5 +1,5 @@
 import { processGridTimer } from './inverter-settings';
-import { processLoadGuard } from './load-guard';
+import { processScenarios } from './scenarios';
 import { releaseCheck } from './release-check';
 import { providerPolicy } from './provider-policy';
 import { claimJob, database, dueWork, finishJob } from './jobs';
@@ -53,7 +53,7 @@ export async function runCollection(manual=false){
       (async()=>{const collected=await dueWork('tuya-live',providerPolicy('tuya').intervalMs,async()=>{const devices=await applyRoomOverrides(await new TuyaProvider().getDevices());await collectTuya(devices);return {status:'collected'};},manual);return collected;})()
     ]);
     for(let i=0;i<settled.length;i++){const provider=i===0?'dessmonitor':'tuya',item=settled[i],error=item.status==='rejected'?String(item.reason):undefined;result.providers.push({provider,ok:!error,error});if(error||(item.status==='fulfilled'&&(item.value as {status?:string})?.status==='collected'))await connection(provider,!error,error);}
-    await reconcileCommands();await processGridTimer().catch(()=>undefined);await processLoadGuard().catch(()=>undefined);result.automation=await releaseCheck(result.providers.every(p=>p.ok))?{status:'release_validation'}:await evaluateAutomations();if((result.automation as {executed?:number}).executed)await reconcileCommands();
+    await reconcileCommands();await processGridTimer().catch(()=>undefined);await processScenarios().catch(()=>undefined);result.automation=await releaseCheck(result.providers.every(p=>p.ok))?{status:'release_validation'}:await evaluateAutomations();if((result.automation as {executed?:number}).executed)await reconcileCommands();
     result.alerts={status:'scheduled'};
     result.status=result.providers.every(p=>p.ok)?'completed':'failed';
     await finishJob(job,result.status==='failed'?'Provider collection failed':undefined);
