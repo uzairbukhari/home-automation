@@ -4,6 +4,7 @@ import { localDate, shiftDate } from './measurements';
 import { TuyaProvider, type TuyaDashboardDevice } from './providers/tuya';
 import { decodeTuya } from './tuya-format';
 import { cachedDevices } from './tuya-store';
+import { statisticsDenied, noteStatisticsError } from './device-statistics';
 
 const ENERGY_CODE = 'add_ele';
 /** Hourly pulls only start while this many history calls remain, so the daily statistics keep priority. */
@@ -25,7 +26,8 @@ export function parseHours(result: unknown): Record<string, number> {
 export async function deviceHourlyDay(device: TuyaDashboardDevice, day: string) {
   const cap = device.capabilities.find(c => c.code === ENERGY_CODE); if (!cap) return { day, hours: 0, error: 'no energy datapoint', raw: null as unknown };
   const compact = day.replaceAll('-', ''); let raw: unknown;
-  try { raw = await new TuyaProvider().getStatisticsHours(device.id, ENERGY_CODE, `${compact}00`, `${compact}23`); } catch (e) { return { day, hours: 0, error: e instanceof Error ? e.message : String(e), raw: null as unknown }; }
+  if (await statisticsDenied()) return { day, hours: 0, error: 'Tuya Statistics service is not enabled for this project (retrying daily)', raw: null as unknown };
+  try { raw = await new TuyaProvider().getStatisticsHours(device.id, ENERGY_CODE, `${compact}00`, `${compact}23`); } catch (e) { const message = e instanceof Error ? e.message : String(e); await noteStatisticsError(message).catch(() => undefined); return { day, hours: 0, error: message, raw: null as unknown }; }
   const hours: Record<string, number> = {};
   for (const [k, v] of Object.entries(parseHours(raw))) { const kwh = decodeTuya(v, { ...cap, metadataVerified: true }).numericValue; if (kwh !== null && kwh >= 0 && k.startsWith(compact)) hours[k.slice(8)] = kwh; }
   const now = new Date().toISOString();
