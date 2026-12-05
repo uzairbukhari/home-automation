@@ -119,3 +119,14 @@ test('activity feed hides routine checks and flags problems',async()=>{
  assert.equal(f.items.find(i=>i.severity==='attention').title,'Outage plan could not act');
  assert.equal(f.items.find(i=>i.severity==='action').title,'Heavy-load guard started');
 });
+
+test('clear activity removes the log and hides what came before',async()=>{
+ const {sqlite}=database();const feed=require('../lib/activity-feed.ts');await sc.scenarioSnapshot();
+ sqlite.prepare("INSERT INTO scenario_events(at,scenario_id,name,kind,message) VALUES (?,?,?,?,?)").run(new Date().toISOString(),'a','Guard','started','x');
+ assert.equal((await feed.activityFeed('alice')).items.length,1);
+ await feed.clearActivity('alice');
+ assert.equal((await feed.activityFeed('alice')).items.length,0);
+ await new Promise(r=>setTimeout(r,5));
+ sqlite.prepare("INSERT INTO scenario_events(at,scenario_id,name,kind,message) VALUES (?,?,?,?,?)").run(new Date().toISOString(),'a','Guard','started','y');
+ assert.equal((await feed.activityFeed('alice')).items.length,1);
+});
