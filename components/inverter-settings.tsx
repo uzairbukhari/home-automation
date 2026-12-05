@@ -79,6 +79,8 @@ export function InverterSettings() {
       <span className="inverter-muted">Switches Power source order to Grid first, then back to Battery first. If you forget, the server switches back for you.</span>
     </div>
 
+    <div className="inverter-card"><div className="inverter-grid-head"><div><strong>Automatic switching</strong><span className="inverter-muted">Protect the battery from heavy loads, outages and more in Automations.</span></div><a className="inverter-button primary" href="/automations" style={{ display: 'inline-flex', alignItems: 'center', textDecoration: 'none' }}>Open Automations</a></div></div>
+
     <div className="inverter-chips"><span className="inverter-muted">Read from the inverter {ago(data.readAt)}</span><button className="inverter-button" disabled={busy} onClick={() => void load(true)}>Read again</button></div>
 
     {groups.map(group => {

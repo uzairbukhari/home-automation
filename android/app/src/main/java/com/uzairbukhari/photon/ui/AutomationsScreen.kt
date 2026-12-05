@@ -31,7 +31,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -40,38 +39,40 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
-import com.uzairbukhari.photon.data.ActivityItem
 import com.uzairbukhari.photon.data.AutomationRule
 import com.uzairbukhari.photon.data.RuleEntry
 import com.uzairbukhari.photon.data.describeAction
 import com.uzairbukhari.photon.data.describeCondition
 import kotlinx.coroutines.delay
 
-private fun statusColor(status: String) = when (status) {
-    "triggered", "confirmed" -> Hues.Battery
-    "blocked", "failed" -> Hues.Warning
-    else -> Color.Gray
-}
 
 
 @Composable
-fun AutomationsScreen(model: AutomationsViewModel, onMessage: (String) -> Unit) {
+fun AutomationsScreen(model: AutomationsViewModel, scenarios: ScenariosViewModel, onMessage: (String) -> Unit) {
     val state by model.state.collectAsStateWithLifecycle()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var tab by rememberSaveable { mutableStateOf(0) }
     var editing by remember { mutableStateOf<AutomationRule?>(null) }
     var creating by remember { mutableStateOf(false) }
+    val scState by scenarios.state.collectAsStateWithLifecycle()
+    var scEditing by remember { mutableStateOf<com.uzairbukhari.photon.data.Scenario?>(null) }
+    var scNew by remember { mutableStateOf(false) }
 
     LaunchedEffect(lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
                 model.load()
+                scenarios.load()
+                scenarios.loadFeed()
                 delay(60_000)
             }
         }
     }
     LaunchedEffect(state.message) {
         state.message?.let { onMessage(it); model.dismissMessage() }
+    }
+    LaunchedEffect(scState.message) {
+        if (scEditing == null && !scNew) scState.message?.let { onMessage(it); scenarios.dismissMessage() }
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -89,19 +90,33 @@ fun AutomationsScreen(model: AutomationsViewModel, onMessage: (String) -> Unit) 
                 Switch(checked = state.snapshot.paused, onCheckedChange = model::setPaused, enabled = !state.offline, modifier = Modifier.padding(horizontal = 8.dp))
             }
             TabRow(selectedTabIndex = tab, containerColor = MaterialTheme.colorScheme.background) {
-                listOf("Rules", "Activity").forEachIndexed { i, name -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(name) }) }
+                listOf("Smart rules", "Device rules", "Activity").forEachIndexed { i, name -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(name) }) }
             }
             when {
                 state.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-                tab == 0 -> RulesList(state, model, onEdit = { editing = it })
-                else -> ActivityList(state, model)
+                tab == 0 -> SmartRulesList(scenarios, state.devices, onEdit = { scEditing = it }, modifier = Modifier.fillMaxSize())
+                tab == 1 -> RulesList(state, model, onEdit = { editing = it })
+                else -> ActivityFeedList(scenarios, Modifier.fillMaxSize())
             }
         }
-        if (!state.offline) {
-            FloatingActionButton(onClick = { creating = true }, modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp)) {
+        if (!state.offline && tab != 2) {
+            FloatingActionButton(onClick = { if (tab == 0) scNew = true else creating = true }, modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp)) {
                 Icon(Icons.Filled.Add, contentDescription = "New automation")
             }
         }
+    }
+
+    if (scNew || scEditing != null) {
+        val existingScenario = scEditing
+        ScenarioEditor(
+            initial = existingScenario ?: com.uzairbukhari.photon.data.blankScenario("sc-" + java.util.UUID.randomUUID().toString().take(8)),
+            isNew = existingScenario == null,
+            devices = state.devices,
+            busy = scState.busy,
+            onSave = { scenarios.save(it); scNew = false; scEditing = null },
+            onDelete = { existingScenario?.let { scenarios.delete(it.id) }; scEditing = null },
+            onClose = { scNew = false; scEditing = null },
+        )
     }
 
     if (creating || editing != null) {
@@ -152,35 +167,6 @@ private fun RuleCard(entry: RuleEntry, model: AutomationsViewModel, enabled: Boo
             }
             rule.conditions.forEach { Text("When " + describeCondition(it, model::deviceName), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             rule.actions.forEach { Text(describeAction(it, model::deviceName), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface) }
-        }
-    }
-}
-
-@Composable
-private fun ActivityList(state: AutomationsState, model: AutomationsViewModel) {
-    // The log records every check; "Unmatched" is the constant background noise, so it is hidden unless asked for.
-    var showUnmatched by rememberSaveable { mutableStateOf(false) }
-    val shown = if (showUnmatched) state.activity else state.activity.filter { it.status != "unmatched" }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        item {
-            androidx.compose.material3.FilterChip(selected = showUnmatched, onClick = { showUnmatched = !showUnmatched }, label = { Text("Show unmatched checks") })
-        }
-        if (shown.isEmpty()) item { Text(if (state.activity.isEmpty()) "Nothing has happened yet." else "No rule has matched recently.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        items(shown, key = { it.id }) { ActivityRow(it) }
-        if (state.nextCursor != null) item { TextButton(onClick = model::loadMoreActivity) { Text("Show older") } }
-    }
-}
-
-@Composable
-private fun ActivityRow(item: ActivityItem) {
-    Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
-        Column(Modifier.fillMaxWidth().padding(12.dp)) {
-            Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                Text(item.name.ifBlank { item.ruleId }, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                Text(item.status.replaceFirstChar { it.uppercase() }, color = statusColor(item.status), style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 8.dp))
-            }
-            Text(item.reason, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(freshnessLabel(parseInstant(item.occurredAt)).removePrefix("Updated "), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

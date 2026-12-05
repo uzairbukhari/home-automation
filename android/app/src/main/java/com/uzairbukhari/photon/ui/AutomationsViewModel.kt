@@ -49,15 +49,11 @@ class AutomationsViewModel(private val graph: Graph) : ViewModel() {
                 val repo = graph.repository
                 val snap = repo.read("/api/automations")
                 val devices = runCatching { repo.read("/api/devices") }.getOrNull()
-                val activity = runCatching { repo.read("/api/automations/activity") }.getOrNull()
-                val page = activity?.let { AppJson.decodeFromString<ActivityPage>(it.body) }
                 update {
                     it.copy(
                         loading = false,
                         snapshot = AppJson.decodeFromString(snap.body),
                         devices = devices?.let { d -> AppJson.decodeFromString<DevicesResponse>(d.body).devices } ?: it.devices,
-                        activity = page?.items ?: it.activity,
-                        nextCursor = page?.nextCursor,
                         offline = snap.fromCache,
                         error = null,
                     )

@@ -115,7 +115,7 @@ export async function readInverterSettings(provider?: ControlProvider, fresh = f
   const order = new Map(DEFINITIONS.map((d, i) => [d.id, i]));
   settings.sort((a, b) => order.get(a.id)! - order.get(b.id)!);
   const result = { at: Date.now(), settings, unlisted };
-  if (!provider) cache = result;
+  if (!provider) { cache = result; const m = settings.find(x => x.id === MODE); if (m) await rememberMode(m.display).catch(() => undefined); }
   return result;
 }
 
@@ -125,13 +125,14 @@ async function ensureTables() {
   if (ready === db) return;
   await db.prepare('CREATE TABLE IF NOT EXISTS inverter_changes(id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, setting_id TEXT NOT NULL, label TEXT NOT NULL, from_text TEXT, to_text TEXT NOT NULL, to_key TEXT NOT NULL, source TEXT NOT NULL, status TEXT NOT NULL, detail TEXT)').run();
   await db.prepare('CREATE TABLE IF NOT EXISTS inverter_override(id INTEGER PRIMARY KEY CHECK (id=1), setting_id TEXT NOT NULL, restore_key TEXT NOT NULL, restore_text TEXT NOT NULL, started_at TEXT NOT NULL, until TEXT, user_id TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0)').run();
+  await db.prepare('CREATE TABLE IF NOT EXISTS inverter_state(id INTEGER PRIMARY KEY CHECK (id=1), mode TEXT, at TEXT NOT NULL)').run();
   ready = db;
 }
 
 // Tests replace this so read-backs do not really wait.
 export const timing: { sleep?: (ms: number) => Promise<void>; waits?: number[] } = {};
 export type ChangeResult = { id: number; status: 'confirmed' | 'unconfirmed' | 'failed'; display: string; detail?: string };
-type ChangeInput = { id: string; key: string; expected?: string | null; source?: 'user' | 'grid-mode' | 'switch-back'; sleep?: (ms: number) => Promise<void>; waits?: number[] };
+type ChangeInput = { id: string; key: string; expected?: string | null; source?: 'user' | 'grid-mode' | 'switch-back' | 'scenario'; sleep?: (ms: number) => Promise<void>; waits?: number[] };
 
 /** Changes one allow-listed setting, then reads it back. Never throws for a failed delivery; the result says what happened. */
 export async function changeInverterSetting(input: ChangeInput, provider?: ControlProvider): Promise<ChangeResult> {
@@ -149,7 +150,7 @@ export async function changeInverterSetting(input: ChangeInput, provider?: Contr
   const view = describe(def, field, before), target = describe(def, field, option.key).display, stamp = new Date().toISOString();
   const row = await db.prepare('INSERT INTO inverter_changes(at,setting_id,label,from_text,to_text,to_key,source,status) VALUES (?,?,?,?,?,?,?,?) RETURNING id').bind(stamp, input.id, def.label, view.display, target, input.key, input.source ?? 'user', 'sent').first<{ id: number }>();
   const id = Number(row?.id ?? 0);
-  const finish = async (status: ChangeResult['status'], detail?: string): Promise<ChangeResult> => { await db.prepare('UPDATE inverter_changes SET status=?,detail=? WHERE id=?').bind(status, detail ?? null, id).run(); resetInverterCache(); return { id, status, display: target, detail }; };
+  const finish = async (status: ChangeResult['status'], detail?: string): Promise<ChangeResult> => { await db.prepare('UPDATE inverter_changes SET status=?,detail=? WHERE id=?').bind(status, detail ?? null, id).run(); resetInverterCache(); if (input.id === MODE && status !== 'failed') await rememberMode(target).catch(() => undefined); return { id, status, display: target, detail }; };
   let sentStatus: number | undefined, lastRead: string | null = null;
   try {
     const sent = await source.setControlValue(input.id, option.key);
@@ -162,6 +163,27 @@ export async function changeInverterSetting(input: ChangeInput, provider?: Contr
     try { lastRead = await source.getControlValue(input.id); if (matchOption(field, lastRead)?.key === option.key) return finish('confirmed'); } catch { /* try again */ }
   }
   return finish('unconfirmed', `Sent, but the inverter has not confirmed it yet. DessMonitor status ${sentStatus ?? '?'}, last value read: ${lastRead ?? 'none'}.`);
+}
+
+/** Last known power source order, kept in the database so every page can show it without calling DessMonitor. */
+export type SourceMode = 'grid' | 'battery';
+const modeFromText = (text: string | null | undefined): SourceMode | null => text === 'Grid first' ? 'grid' : text === 'Battery first' ? 'battery' : null;
+export async function rememberMode(text: string) {
+  const mode = modeFromText(text); if (!mode) return;
+  await ensureTables();
+  await database().prepare('INSERT INTO inverter_state(id,mode,at) VALUES (1,?,?) ON CONFLICT(id) DO UPDATE SET mode=excluded.mode,at=excluded.at').bind(mode, new Date().toISOString()).run();
+}
+export async function lastKnownMode(): Promise<{ mode: SourceMode | null; at: string | null }> {
+  await ensureTables();
+  const row = await database().prepare('SELECT mode,at FROM inverter_state WHERE id=1').first<{ mode: string | null; at: string }>();
+  return { mode: row?.mode === 'grid' || row?.mode === 'battery' ? row.mode : null, at: row?.at ?? null };
+}
+/** Sets Grid first or Battery first. Used by scenarios and the dashboard's mode switch. */
+export async function setSourceMode(mode: SourceMode, source: 'user' | 'scenario', provider?: ControlProvider): Promise<ChangeResult> {
+  const src = provider ?? await defaultProvider(), field = (await controlFields(src, false, !provider)).find(f => f.id === MODE), keys = field ? modeKeys(field) : { battery: undefined, grid: undefined };
+  const key = mode === 'grid' ? keys.grid : keys.battery;
+  if (!field || !key) throw new InverterSettingError('unavailable', 'This inverter does not offer both power source choices.');
+  return changeInverterSetting({ id: MODE, key, source }, provider);
 }
 
 export async function recentInverterChanges(limit = 8) {
