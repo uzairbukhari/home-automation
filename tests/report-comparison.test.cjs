@@ -17,3 +17,13 @@ test('household totals carry the previous period and the same dates a year earli
   assert.equal(report.comparison.yearAgo.homeKwh,null); // no inverter readings, so no home estimate
  }finally{sqlite.close();}
 });
+test('billing-cycle range steps back one cycle at a time and ends the day before the next cycle starts',()=>{
+ const {reportRange}=require('../lib/reports.ts'),{localDate}=require('../lib/measurements.ts'),{billingCycle}=require('../lib/tariff.ts'),{cycleEnd}=require('../lib/costs.ts');
+ const current=reportRange(new URLSearchParams('range=cycle'),28),previous=reportRange(new URLSearchParams('range=cycle&back=1'),28),older=reportRange(new URLSearchParams('range=cycle&back=2'),28);
+ assert.equal(current.from,billingCycle(localDate(),28));
+ assert.equal(current.to<=localDate(),true);
+ assert.equal(previous.to,cycleEnd(previous.from));
+ assert.equal(previous.to<current.from,true);
+ assert.equal(billingCycle(previous.to,28),previous.from);
+ assert.equal(older.to,cycleEnd(older.from));assert.equal(older.to<previous.from,true);
+});

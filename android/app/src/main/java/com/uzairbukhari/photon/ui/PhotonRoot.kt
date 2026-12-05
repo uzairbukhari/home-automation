@@ -60,7 +60,7 @@ private enum class Tab(val label: String, val icon: ImageVector) {
     Overview("Home", Icons.Filled.Home),
     Battery("Battery", Icons.Filled.BatteryFull),
     Grid("Grid", Icons.Filled.Bolt),
-    Costs("Costs", Icons.Filled.Payments),
+    Costs("Billing", Icons.Filled.Payments),
     Energy("Solar", Icons.Filled.WbSunny),
     Devices("Devices", Icons.Filled.Devices),
     Automations("Rules", Icons.Filled.Tune),

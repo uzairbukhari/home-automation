@@ -21,7 +21,6 @@ import java.io.IOException
 data class Section<T>(val data: T? = null, val loading: Boolean = false, val offline: Boolean = false, val error: String? = null)
 
 val HISTORY_RANGES = listOf("24h" to "24 hours", "48h" to "48 hours", "7d" to "7 days", "30d" to "30 days", "week" to "Week", "month" to "This month")
-val APPLIANCE_RANGES = listOf("today" to "Today", "week" to "7 days", "month" to "This month", "cycle" to "Billing cycle")
 
 class EnergyViewModel(private val graph: Graph) : ViewModel() {
     private val _history = MutableStateFlow(Section<HistoryResponse>())
@@ -54,7 +53,7 @@ class EnergyViewModel(private val graph: Graph) : ViewModel() {
         load("reports", _reports, "/api/solar/reports" + (year?.let { "?year=$it" } ?: "")) { AppJson.decodeFromString<ReportsResponse>(it) }
     fun loadBattery() = load("battery", _battery, "/api/solar/battery") { AppJson.decodeFromString<BatteryStats>(it) }
     fun loadGrid(days: Int = 7) = load("grid", _grid, "/api/solar/grid?days=$days") { AppJson.decodeFromString<GridResponse>(it) }
-    fun loadAppliances(range: String) = load("appliances", _appliances, "/api/reports?range=$range") { AppJson.decodeFromString<AppliancesReport>(it) }
+    fun loadAppliances(back: Int) = load("appliances", _appliances, "/api/reports?range=cycle&back=$back") { AppJson.decodeFromString<AppliancesReport>(it) }
 
     companion object {
         fun factory(graph: Graph) = object : ViewModelProvider.Factory {
