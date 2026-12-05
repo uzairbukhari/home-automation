@@ -119,8 +119,16 @@ export function ReportScreen() {
           ‹
         </button>
         <div>
-          <strong>{bill ? `${dayLabel(bill.cycleFrom)} – ${dayLabel(report!.to)}` : 'Loading'}</strong>
-          <small>{steps === 0 ? 'Current cycle' : `${steps} ${steps === 1 ? 'cycle' : 'cycles'} ago`}</small>
+          <strong>{bill ? bill.label : 'Loading'}</strong>
+          <small>
+            {bill ? `${dayLabel(bill.cycleFrom)} – ${dayLabel(bill.cycleTo)}` : ''}
+            {bill && steps === 0 ? ' · current' : ''}
+          </small>
+          {bill && steps === 0 && (
+            <span className="cycle-progress" role="img" aria-label={`Day ${bill.daysCovered} of ${bill.cycleDays}`}>
+              <i style={{ width: `${Math.min(100, (bill.daysCovered / Math.max(1, bill.cycleDays)) * 100)}%` }} />
+            </span>
+          )}
         </div>
         <button type="button" onClick={() => setBack(String(steps - 1))} disabled={steps === 0} aria-label="Next billing cycle">
           ›
@@ -134,27 +142,44 @@ export function ReportScreen() {
       {loading && !report && <LoadingCards label="Loading billing cycle" />}
       {report && bill && (
         <div style={{ opacity: loading ? 0.6 : 1 }}>
-          <div className="report-metrics-grid">
-            <div className="report-metric">
-              <div>
-                <span>Current bill</span>
-                <strong>{rupees(bill.currentBill)}</strong>
-                <small className="report-delta">{number(bill.gridKwh)} units from grid</small>
-              </div>
+          <div className="bill-hero">
+            <span>{bill.current ? 'Estimated bill' : 'Bill'}</span>
+            <strong>{rupees(bill.current ? bill.estimatedBill : bill.currentBill)}</strong>
+            <small>
+              {bill.current ? `${rupees(bill.currentBill)} so far · ` : ''}
+              {bill.rate !== null ? `Rs ${bill.rate} per unit` : ''}
+            </small>
+          </div>
+          <div className="bill-stats">
+            <div>
+              <span>{bill.current ? 'Saved so far' : 'Saved'}</span>
+              <strong>{rupees(bill.savings)}</strong>
+              <small>{number(bill.solarKwh)} solar units</small>
             </div>
-            <div className="report-metric">
+            {bill.current && (
               <div>
-                <span>Estimated savings</span>
-                <strong>{rupees(bill.savings)}</strong>
-                <small className="report-delta">{number(bill.solarKwh)} units from solar</small>
+                <span>Estimated saving</span>
+                <strong>{rupees(bill.estimatedSavings)}</strong>
+                <small>full cycle</small>
               </div>
+            )}
+            <div>
+              <span>Saved to date</span>
+              <strong>{rupees(bill.savedToDate)}</strong>
+              <small>
+                {bill.savedCycles} {bill.savedCycles === 1 ? 'cycle' : 'cycles'}
+              </small>
+            </div>
+            <div>
+              <span>From grid</span>
+              <strong>{number(bill.gridKwh)}</strong>
+              <small>units</small>
             </div>
           </div>
           {report.typicalDay && <TypicalDay days={report.typicalDays} hours={report.typicalDay} />}
           <MoneySplit
             devices={report.devices}
             unmonitoredKwh={report.household.unmonitoredKwh}
-            periodLabel="in this cycle"
           />
           <h3>Appliances</h3>
           <div className="report-table-wrap appliance-table">

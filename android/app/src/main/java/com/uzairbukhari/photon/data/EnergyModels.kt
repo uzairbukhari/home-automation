@@ -117,11 +117,17 @@ data class Household(
 data class CycleBill(
     val cycleFrom: String = "",
     val cycleTo: String = "",
+    val label: String = "",
     val current: Boolean = true,
     val gridKwh: Double? = null,
     val solarKwh: Double? = null,
     val currentBill: Double? = null,
+    val estimatedBill: Double? = null,
     val savings: Double? = null,
+    val estimatedSavings: Double? = null,
+    val savedToDate: Double? = null,
+    val savedCycles: Int = 0,
+    val rate: Double? = null,
     val daysCovered: Int = 0,
     val cycleDays: Int = 0,
 )

@@ -48,7 +48,7 @@ import { HourHeatmap } from './energy/hour-heatmap';
 import { GridHealth } from './energy/grid-health';
 import { BatteryInsights, InverterStrain } from './energy/battery-insights';
 import { BillOutlook, Baseload, SolarYield } from './energy/cost-insights';
-import { unprotectedRate } from '@/lib/tariff';
+import { estimatedRate } from '@/lib/tariff';
 import { SelfSufficiencyTrend } from './energy/self-sufficiency';
 import { BestWorstDays } from './energy/best-worst-days';
 import type { ReportsSnapshot } from '@/lib/solar-types';
@@ -1251,7 +1251,7 @@ export function SolarDashboard({
             )}
             {reports && view === 'usage' && (
               <>
-                <Baseload rate={unprotectedRate(reports.savings.cycles.reduce((n, c) => n + c.gridKwh, 0))} />
+                <Baseload rate={estimatedRate(reports.savings.cycles.reduce((n, c) => n + c.gridKwh, 0))} />
                 <SolarYield buckets={reports.calendar} />
               </>
             )}

@@ -7,26 +7,16 @@ const rs = (n: number) => `Rs ${Math.round(n).toLocaleString('en-PK')}`;
 export function MoneySplit({
   devices,
   unmonitoredKwh,
-  periodLabel,
 }: {
   devices: Parameters<typeof moneySplit>[0];
   unmonitoredKwh: number | null | undefined;
-  periodLabel: string;
 }) {
-  const { rows, total } = moneySplit(devices, unmonitoredKwh);
+  const { rows } = moneySplit(devices, unmonitoredKwh);
   if (!rows.length) return null;
-  const top = rows.find((r) => !r.unmonitored),
-    unmonitored = rows.find((r) => r.unmonitored);
   return (
     <ChartCard
       eyebrow="Where your money goes"
       title="Appliances ranked by cost"
-      verdict={
-        top
-          ? `${top.name} is the biggest monitored cost ${periodLabel}: about ${rs(top.cost)}, ${Math.round(top.share * 100)}% of the estimated total.${unmonitored ? ` ${Math.round(unmonitored.share * 100)}% of the cost is in things that are not monitored.` : ''}`
-          : null
-      }
-      footnote="Estimated from each appliance's measured energy at the average rate for this period. The unmonitored share is home use minus what the monitored appliances measured."
     >
       <ul className="money-split">
         {rows.map((r) => (
@@ -48,7 +38,6 @@ export function MoneySplit({
           </li>
         ))}
       </ul>
-      <p className="report-footnote">Total estimated: {rs(total)}</p>
     </ChartCard>
   );
 }
