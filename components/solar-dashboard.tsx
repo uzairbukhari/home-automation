@@ -969,6 +969,24 @@ function BatteryPerformance({
   );
 }
 const REPORT_TABS: readonly EnergyTab[] = ['trends', 'battery', 'costs'];
+const PAGE_VIEWS: Partial<Record<EnergyTab, ReadonlyArray<readonly [string, string]>>> = {
+  battery: [
+    ['now', 'Now'],
+    ['history', 'History'],
+    ['health', 'Health'],
+  ],
+  grid: [
+    ['status', 'Status'],
+    ['cuts', 'Cuts & voltage'],
+    ['flow', 'Power flow'],
+  ],
+  costs: [
+    ['bill', 'Bill'],
+    ['devices', 'Devices'],
+    ['usage', 'Usage'],
+  ],
+};
+const ALL_VIEWS = [...new Set(Object.values(PAGE_VIEWS).flatMap((v) => v.map(([id]) => id)))];
 const REPORT_RANGES = [
   ['today', 'Today'],
   ['month', 'This month'],
@@ -989,6 +1007,19 @@ export function SolarDashboard({
   const [section, setSection] = useUrlState('section', 'today', ENERGY_TABS);
   // Battery, Grid and Costs are their own pages; the Solar page keeps Today and Trends.
   const tab = fixedTab ?? (section === 'trends' ? 'trends' : 'today');
+  // Battery, Grid and Costs split their content into inner tabs, kept in the URL as ?view=.
+  const [viewParam, setView] = useUrlState('view', '', ALL_VIEWS);
+  const views = PAGE_VIEWS[tab] ?? [],
+    view = views.some(([id]) => id === viewParam) ? viewParam : (views[0]?.[0] ?? '');
+  const viewTabs = views.length > 0 && (
+    <nav className="section-tabs page-tabs" aria-label="Sections of this page">
+      {views.map(([id, label]) => (
+        <button key={id} aria-pressed={view === id} onClick={() => setView(id)}>
+          {label}
+        </button>
+      ))}
+    </nav>
+  );
   const [reportRange, setRange] = useUrlState('reportPeriod', 'month', ['today', 'month', 'year']),
     [year, setYear] = useUrlState('year', localDate().slice(0, 4)),
     [weekEnd, setWeekEnd] = useUrlState('weekEnd', localDate());
@@ -1141,27 +1172,38 @@ export function SolarDashboard({
         {tab === 'battery' && (
           <>
             <StatusHero kind="battery" live={live} reserve={settings.threshold} capacity={settings.capacity} />
-            <div className="battery-grid">
-              <BatteryWindow live={live} settings={settings} pin={pin} />
-              <ChargeHistory settings={settings} pin={pin} />
-            </div>
-            {reports && (
+            {viewTabs}
+            {view === 'now' && (
+              <div className="battery-grid">
+                <BatteryWindow live={live} settings={settings} pin={pin} />
+                <ChargeHistory settings={settings} pin={pin} />
+              </div>
+            )}
+            {view !== 'now' && reports && (
               <div className="battery-overview-grid">
-                <div className="range-row">
-                  <RangePicker
-                    label="Battery report period"
-                    value={range}
-                    options={REPORT_RANGES}
-                    onChange={setRange}
-                  />
-                </div>
-                <BatteryPerformance reports={reports} settings={settings} range={range} />
-                <BatteryInsights
-                  reserve={settings.threshold}
-                  chargedKwh={reports.year.batteryChargeKwh}
-                  dischargedKwh={reports.year.batteryDischargeKwh}
-                />
-                <InverterStrain />
+                {view === 'history' && (
+                  <>
+                    <div className="range-row">
+                      <RangePicker
+                        label="Battery report period"
+                        value={range}
+                        options={REPORT_RANGES}
+                        onChange={setRange}
+                      />
+                    </div>
+                    <BatteryPerformance reports={reports} settings={settings} range={range} />
+                  </>
+                )}
+                {view === 'health' && (
+                  <>
+                    <BatteryInsights
+                      reserve={settings.threshold}
+                      chargedKwh={reports.year.batteryChargeKwh}
+                      dischargedKwh={reports.year.batteryDischargeKwh}
+                    />
+                    <InverterStrain />
+                  </>
+                )}
               </div>
             )}
           </>
@@ -1169,22 +1211,35 @@ export function SolarDashboard({
         {tab === 'grid' && (
           <>
             <StatusHero kind="grid" live={live} />
-            <GridHealth />
-            <EnergyDetail key="grid" embedded entity="grid" onClose={() => undefined} live={live} settings={settings} />
-            <EventsPanel />
+            {viewTabs}
+            {view === 'status' && <EventsPanel />}
+            {view === 'cuts' && <GridHealth />}
+            {view === 'flow' && (
+              <EnergyDetail
+                key="grid"
+                embedded
+                entity="grid"
+                onClose={() => undefined}
+                live={live}
+                settings={settings}
+              />
+            )}
           </>
         )}
         {tab === 'costs' && (
           <>
             {reports && (
+              <CostsHero
+                gridKwh={
+                  reports.savings.cycles.length ? reports.savings.cycles.reduce((n, c) => n + c.gridKwh, 0) : null
+                }
+                from={reports.savings.from}
+                savedRs={reports.savings.total}
+              />
+            )}
+            {viewTabs}
+            {reports && view === 'bill' && (
               <>
-                <CostsHero
-                  gridKwh={
-                    reports.savings.cycles.length ? reports.savings.cycles.reduce((n, c) => n + c.gridKwh, 0) : null
-                  }
-                  from={reports.savings.from}
-                  savedRs={reports.savings.total}
-                />
                 <BillOutlook
                   gridKwh={
                     reports.savings.cycles.length ? reports.savings.cycles.reduce((n, c) => n + c.gridKwh, 0) : null
@@ -1192,13 +1247,19 @@ export function SolarDashboard({
                   from={reports.savings.from}
                 />
                 <BillingSavings reports={reports} settings={settings} />
+              </>
+            )}
+            {reports && view === 'usage' && (
+              <>
                 <Baseload rate={unprotectedRate(reports.savings.cycles.reduce((n, c) => n + c.gridKwh, 0))} />
                 <SolarYield buckets={reports.calendar} />
               </>
             )}
-            <Suspense fallback={<LoadingCards label="Loading appliance report" />}>
-              <ReportScreen />
-            </Suspense>
+            {view === 'devices' && (
+              <Suspense fallback={<LoadingCards label="Loading appliance report" />}>
+                <ReportScreen />
+              </Suspense>
+            )}
           </>
         )}
       </div>
