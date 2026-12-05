@@ -608,3 +608,27 @@ test('summarizeGrid records inverter load and temperature when present', () => {
   assert.equal(day.inverter.maxTempC, 45);
   assert.equal(summarizeGrid([gridPoint(12, 0, 230)], gridDate).inverter, undefined);
 });
+test('a power cut needs the Tuya meter to be silent as well as the inverter to have no mains', () => {
+  const { summarizeGrid } = require('../lib/grid-math.ts');
+  const date = '2026-12-01',
+    start = Date.parse(`${date}T00:00:00+05:00`);
+  const at = (min, voltage) => ({ stamp: start + min * 60_000, voltage, frequency: 50, homeW: 600 });
+  // Inverter has no mains from 01:00 to 02:55.
+  const points = [];
+  for (let m = 0; m < 240; m += 5) points.push(at(m, m >= 60 && m < 180 ? 0 : 230));
+  const meterAlive = [];
+  for (let m = 0; m < 240; m += 5) meterAlive.push(start + m * 60_000);
+  const breaker = summarizeGrid(points, date, meterAlive);
+  assert.equal(breaker.outages.length, 0);
+  assert.ok(breaker.isolatedMinutes >= 115);
+  // The meter falls silent during the same stretch: a real cut.
+  const meterSilent = meterAlive.filter((t) => t < start + 55 * 60_000 || t >= start + 185 * 60_000);
+  const cut = summarizeGrid(points, date, meterSilent);
+  assert.equal(cut.outages.length, 1);
+  assert.equal(cut.outages[0].confirmed, true);
+  assert.ok(cut.downMinutes >= 115);
+  // No meter data at all: the inverter alone decides and the cut is unconfirmed.
+  const alone = summarizeGrid(points, date, null);
+  assert.equal(alone.outages.length, 1);
+  assert.equal(alone.outages[0].confirmed, false);
+});

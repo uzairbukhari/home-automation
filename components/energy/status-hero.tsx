@@ -32,9 +32,9 @@ export function StatusHero({
       down = volts !== null && volts < 100,
       low = volts !== null && !down && volts < 207,
       high = volts !== null && volts > 243;
-    const title = volts === null ? 'Grid status unknown' : down ? 'Grid is off' : 'Grid is on',
+    const title = volts === null ? 'Grid status unknown' : down ? 'Inverter has no grid input' : 'Grid is on',
       note = down
-        ? 'The battery and solar are running the home.'
+        ? 'The battery and solar are running the home. This only reads the inverter: a live grid with an open breaker looks the same.'
         : low
           ? 'Voltage is low. Sensitive appliances may struggle.'
           : high
@@ -48,7 +48,7 @@ export function StatusHero({
         <div className="status-hero-text">
           <small>{title}</small>
           <p className="status-hero-title">
-            {down ? 'No grid power' : power !== null ? `Importing ${watts(power)}` : 'Waiting for a reading'}
+            {down ? 'No mains at the inverter' : power !== null ? `Importing ${watts(power)}` : 'Waiting for a reading'}
           </p>
           <span>{note}</span>
         </div>

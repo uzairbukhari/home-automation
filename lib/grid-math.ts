@@ -20,7 +20,20 @@ export type GridPoint = {
   loadPct?: number | null;
   tempC?: number | null;
 };
-export type Outage = { start: string; end: string; minutes: number; homeKwh: number | null };
+/** The meter counts as silent only inside a gap between two of its reports longer than this (it reports every few minutes). */
+export const METER_GAP_MS = 15 * 60_000;
+/** How far outside the day the meter's reports are fetched, so gaps at midnight are measured properly. */
+export const METER_MARGIN_MS = 20 * 60_000;
+/** An outage is "confirmed" when the meter was reporting normally this long before it began or after it ended. */
+const CONFIRM_MS = 30 * 60_000;
+export type Outage = {
+  start: string;
+  end: string;
+  minutes: number;
+  homeKwh: number | null;
+  /** True when the grid-side Tuya meter was reporting around the cut and then went silent, so the cut is not just the inverter being disconnected. */
+  confirmed?: boolean;
+};
 export type GridDay = {
   date: string;
   samples: number;
@@ -28,6 +41,10 @@ export type GridDay = {
   downMinutes: number;
   outages: Outage[];
   carriedKwh: number | null;
+  /** Minutes the inverter had no mains while the Tuya meter was still reporting: breaker or inverter input off, not load-shedding. */
+  isolatedMinutes?: number;
+  /** Whether any Tuya meter reports were available to check against. */
+  meterChecked?: boolean;
   voltage: { min: number; max: number; avg: number } | null;
   frequency: { min: number; max: number } | null;
   bandHours: Record<VoltageBand, number>;
@@ -39,7 +56,12 @@ export const voltageBand = (v: number): VoltageBand =>
   v < 180 ? 'critical' : v < 198 ? 'low' : v <= 242 ? 'normal' : 'high';
 
 /** Turns one day of inverter readings into outages, voltage health and the energy the battery carried through outages. */
-export function summarizeGrid(points: GridPoint[], date: string): GridDay {
+/**
+ * A cut is the inverter seeing no mains AND the grid-side Tuya meter being silent. The meter is powered from the grid, so
+ * any report from it proves the grid is up (a switched-off meter or an open breaker still reports). `meter` is the sorted
+ * timestamps of the meter's online reports around the day; null when no meter is known, which leaves cuts unconfirmed.
+ */
+export function summarizeGrid(points: GridPoint[], date: string, meter: number[] | null = null): GridDay {
   const start = Date.parse(`${date}T00:00:00+05:00`),
     end = start + 86_400_000,
     sorted = points.filter((p) => p.stamp >= start && p.stamp < end).sort((a, b) => a.stamp - b.stamp),
@@ -53,7 +75,23 @@ export function summarizeGrid(points: GridPoint[], date: string): GridDay {
       voltage: null,
       frequency: null,
       bandHours: { critical: 0, low: 0, normal: 0, high: 0 },
+      isolatedMinutes: 0,
+      meterChecked: Boolean(meter?.length),
     };
+  const near = (stamp: number, within: number) => (meter ?? []).some((m) => Math.abs(m - stamp) <= within);
+  // Alive unless the sample sits inside a long gap between meter reports (or there is nothing on either side).
+  const meterAlive = (stamp: number) => {
+    if (!meter?.length) return false;
+    let before: number | undefined, after: number | undefined;
+    for (const m of meter) {
+      if (m <= stamp) before = m;
+      else {
+        after = m;
+        break;
+      }
+    }
+    return before !== undefined && (after === undefined ? stamp : after) - before <= METER_GAP_MS;
+  };
   let open: { start: number; end: number; homeKwh: number | null } | null = null,
     weighted = 0,
     weight = 0;
@@ -65,6 +103,7 @@ export function summarizeGrid(points: GridPoint[], date: string): GridDay {
       end: new Date(open.end).toISOString(),
       minutes,
       homeKwh: open.homeKwh,
+      confirmed: near(open.start, CONFIRM_MS) || near(open.end, CONFIRM_MS),
     });
     day.downMinutes += minutes;
     if (open.homeKwh !== null) day.carriedKwh = (day.carriedKwh ?? 0) + open.homeKwh;
@@ -85,6 +124,12 @@ export function summarizeGrid(points: GridPoint[], date: string): GridDay {
       return;
     }
     day.coveredHours += hours;
+    if (p.voltage < OUTAGE_BELOW_V && meterAlive(p.stamp)) {
+      // The grid-side meter is alive, so the grid is up: the inverter is cut off from it, which is not load-shedding.
+      close();
+      day.isolatedMinutes = (day.isolatedMinutes ?? 0) + Math.round(hours * 60);
+      return;
+    }
     if (p.voltage < OUTAGE_BELOW_V) {
       const kwh = p.homeW === null ? null : (p.homeW * hours) / 1000;
       if (open && p.stamp <= open.end + GAP_MS) {
@@ -128,6 +173,10 @@ export type GridTotals = {
   lowestVoltage: number | null;
   outOfBandHours: number;
   coveredDays: number;
+  /** Cuts where no meter data was around, so only the inverter vouches for them. */
+  unconfirmed: number;
+  /** Hours the inverter had no mains while the grid was live. */
+  isolatedHours: number;
 };
 
 export function gridTotals(days: GridDay[]): GridTotals {
@@ -146,6 +195,8 @@ export function gridTotals(days: GridDay[]): GridTotals {
     lowestVoltage: volts.length ? Math.min(...volts.map((d) => d.voltage!.min)) : null,
     outOfBandHours: days.reduce((n, d) => n + d.bandHours.critical + d.bandHours.low + d.bandHours.high, 0),
     coveredDays: days.length,
+    unconfirmed: outages.filter((o) => o.confirmed === false).length,
+    isolatedHours: days.reduce((n, d) => n + (d.isolatedMinutes ?? 0), 0) / 60,
   };
 }
 
@@ -155,11 +206,18 @@ const hoursText = (h: number) => (h < 1 ? `${Math.round(h * 60)} minutes` : `${h
 export function gridVerdict(totals: GridTotals, spanDays: number) {
   if (!totals.coveredDays) return null;
   if (!totals.outages) {
-    return `No power cuts recorded in the last ${spanDays} days${totals.outOfBandHours >= 1 ? `, but voltage was outside the safe band for ${hoursText(totals.outOfBandHours)}` : ', and voltage stayed in the safe band'}.`;
+    return `No power cuts recorded in the last ${spanDays} days${totals.outOfBandHours >= 1 ? `, but voltage was outside the safe band for ${hoursText(totals.outOfBandHours)}` : ', and voltage stayed in the safe band'}.${totals.isolatedHours >= 0.1 ? ` The inverter had no mains for ${hoursText(totals.isolatedHours)} while the grid was live (not counted).` : ''}`;
   }
   const carried =
     totals.carriedKwh === null
       ? ''
       : ` The battery and solar carried the house for ${totals.carriedKwh.toFixed(1)} kWh of that.`;
-  return `${totals.outages} power ${totals.outages === 1 ? 'cut' : 'cuts'} in ${spanDays} days, ${hoursText(totals.downHours)} without grid power.${carried}`;
+  const unconfirmed = totals.unconfirmed
+    ? ` ${totals.unconfirmed} of them could not be checked against the Tuya meter.`
+    : '';
+  const isolated =
+    totals.isolatedHours >= 0.1
+      ? ` Another ${hoursText(totals.isolatedHours)} the inverter had no mains while the grid was live (not counted).`
+      : '';
+  return `${totals.outages} power ${totals.outages === 1 ? 'cut' : 'cuts'} in ${spanDays} days, ${hoursText(totals.downHours)} without grid power.${carried}${unconfirmed}${isolated}`;
 }
