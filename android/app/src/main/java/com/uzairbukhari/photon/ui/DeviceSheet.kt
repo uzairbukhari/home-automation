@@ -128,7 +128,7 @@ fun DeviceSheet(
                         Detail("Device ID", device.id)
                         if (device.mainSwitch != null) {
                             OutlinedButton(onClick = onTile, enabled = !isTile) {
-                                Text(if (isTile) "Used by the Quick Settings tile" else "Use for Quick Settings tile")
+                                Text(if (isTile) "Has a Quick Settings tile" else "Add a Quick Settings tile")
                             }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
