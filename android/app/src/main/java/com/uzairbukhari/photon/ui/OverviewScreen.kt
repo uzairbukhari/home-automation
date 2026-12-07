@@ -391,3 +391,6 @@ private fun Banner(text: String, color: Color) {
         Text(text, Modifier.fillMaxWidth().padding(14.dp), color = color, style = MaterialTheme.typography.bodyMedium)
     }
 }
+
+private val ClockTime = java.time.format.DateTimeFormatter.ofPattern("h:mm a", java.util.Locale.US).withZone(java.time.ZoneId.systemDefault())
+internal fun clockTime(millis: Long): String = ClockTime.format(java.time.Instant.ofEpochMilli(millis))

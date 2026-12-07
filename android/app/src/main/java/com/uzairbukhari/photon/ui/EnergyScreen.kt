@@ -2,6 +2,12 @@ package com.uzairbukhari.photon.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -355,41 +361,128 @@ private fun minutesText(minutes: Int): String =
 @Composable
 private fun GridTab(model: EnergyViewModel) {
     val state by model.grid.collectAsStateWithLifecycle()
-    LaunchedEffect(Unit) { model.loadGrid(7) }
+    val now by model.gridNow.collectAsStateWithLifecycle()
+    var span by rememberSaveable { mutableStateOf(7) }
+    var info by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(span) { model.loadGrid(span) }
+    LaunchedEffect(Unit) { model.loadGridNow() }
     ScrollColumn {
+        GridHero(now, state.data?.days)
+        RangeChips(listOf("7" to "7 days", "30" to "30 days"), span.toString()) { span = it.toInt() }
         Loading(state) { response ->
             val days = response.days
             val outages = days.flatMap { it.outages }.sortedByDescending { it.start }
             val down = days.sumOf { it.downMinutes }
-            Card {
-                Text(
-                    if (outages.isEmpty()) "No power cuts in the last 7 days" else "${outages.size} power cuts, ${minutesText(down)} without grid in 7 days",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (outages.isEmpty()) Hues.Battery else Hues.Warning,
-                )
-                days.lastOrNull()?.voltage?.let {
-                    Note("Today: ${num(it.avg, 0)} V on average, between ${num(it.min, 0)} and ${num(it.max, 0)} V. Safe range is about 198 to 242 V.")
+            Text(
+                if (outages.isEmpty()) "No power cuts in the last $span days" else "${outages.size} ${if (outages.size == 1) "cut" else "cuts"}, ${minutesText(down)} without grid in $span days",
+                style = MaterialTheme.typography.titleMedium,
+                color = if (outages.isEmpty()) Hues.Battery else Hues.Warning,
+                fontWeight = FontWeight.SemiBold,
+            )
+            if (days.isNotEmpty()) Card {
+                Text("When the grid was off", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                Row(Modifier.fillMaxWidth().padding(start = 44.dp)) {
+                    listOf("12 AM", "6 AM", "12 PM", "6 PM").forEach { Text(it, Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                }
+                days.takeLast(14).reversed().forEach { day ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(dayLabel(day.date).take(3), Modifier.width(44.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        val segments = outageSegments(day)
+                        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f).height(12.dp).clip(RoundedCornerShape(6.dp)).background(Grid.copy(alpha = 0.28f))) {
+                            segments.forEach { (from, to) ->
+                                Box(Modifier.offset(x = maxWidth * from).width((maxWidth * (to - from)).coerceAtLeast(3.dp)).fillMaxHeight().background(Hues.Discharging))
+                            }
+                        }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Text("■ grid on", style = MaterialTheme.typography.labelSmall, color = Grid)
+                    Text("■ cut, on battery", style = MaterialTheme.typography.labelSmall, color = Hues.Discharging)
                 }
             }
-            if (days.isNotEmpty()) Card {
-                Text("Time without grid, hours per day", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
-                BarChart(days.map { it.date.takeLast(5) }, listOf(ChartSeries("Hours off", Hues.Warning, days.map { it.downMinutes / 60.0 })), "hours without grid")
+            val measured = days.filter { it.voltage != null }
+            if (measured.isNotEmpty()) Card {
+                Text("Voltage each day", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                Note("The highlighted band is the safe range, 198 to 242 V.")
+                measured.takeLast(14).reversed().forEach { day ->
+                    val v = day.voltage ?: return@forEach
+                    val low = 170f
+                    val high = 260f
+                    fun frac(x: Double) = ((x.toFloat() - low) / (high - low)).coerceIn(0f, 1f)
+                    val outside = v.min < 198.0 || v.max > 242.0
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(dayLabel(day.date).take(3), Modifier.width(44.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f).height(12.dp).clip(RoundedCornerShape(6.dp)).background(MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))) {
+                            Box(Modifier.offset(x = maxWidth * frac(198.0)).width(maxWidth * (frac(242.0) - frac(198.0))).fillMaxHeight().background(Hues.Charging.copy(alpha = 0.22f)))
+                            Box(Modifier.offset(x = maxWidth * frac(v.min)).width((maxWidth * (frac(v.max) - frac(v.min))).coerceAtLeast(4.dp)).fillMaxHeight().background(if (outside) Hues.Warning else Grid))
+                        }
+                        Text("${num(v.min, 0)}–${num(v.max, 0)}", Modifier.width(72.dp).padding(start = 8.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
             }
             if (outages.isNotEmpty()) Card {
                 Text("Power cut log", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
-                outages.take(12).forEach { cut ->
-                    BatteryRow(
-                        clock(cut.start, "d MMM, HH:mm"),
-                        minutesText(cut.minutes) + (cut.homeKwh?.let { " · ${num(it, 1)} kWh from battery" } ?: ""),
-                    )
+                days.filter { it.outages.isNotEmpty() }.reversed().forEach { day ->
+                    Text(dayLabel(day.date).uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    day.outages.sortedByDescending { it.start }.forEach { cut ->
+                        BatteryRow(
+                            clock(cut.start, "h:mm a") + (if (cut.end.isNotBlank()) " – " + clock(cut.end, "h:mm a") else ""),
+                            minutesText(cut.minutes) + (cut.homeKwh?.let { " · ${num(it, 1)} kWh from battery" } ?: ""),
+                        )
+                    }
                 }
             }
-            val isolated = days.sumOf { it.isolatedMinutes }
-            if (isolated >= 6) Note("Not counted: ${minutesText(isolated)} when the inverter had no mains but the Tuya meter showed the grid was live.")
-            val unconfirmed = outages.count { it.confirmed == false }
-            if (unconfirmed > 0) Note("$unconfirmed of these cuts had no Tuya meter data around them, so only the inverter vouches for them.")
-            Note("A cut is the inverter losing mains while the grid-side Tuya meter also goes silent.")
+            TextButton(onClick = { info = !info }) { Text(if (info) "Hide how cuts are detected" else "How are cuts detected?") }
+            if (info) {
+                Note("A cut is the inverter losing mains while the grid-side Tuya meter also goes silent.")
+                val isolated = days.sumOf { it.isolatedMinutes }
+                if (isolated >= 6) Note("Not counted: ${minutesText(isolated)} when the inverter had no mains but the Tuya meter showed the grid was live.")
+                val unconfirmed = outages.count { it.confirmed == false }
+                if (unconfirmed > 0) Note("$unconfirmed of these cuts had no Tuya meter data around them, so only the inverter vouches for them.")
+            }
+        }
+    }
+}
+
+/** The question you open this page with: is the grid on right now, and if not, how long will the battery last. */
+@Composable
+private fun GridHero(now: GridNow, days: List<com.uzairbukhari.photon.data.GridDayStats>?) {
+    val latest = now.latest
+    if (latest == null) {
+        if (now.loading) Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        return
+    }
+    val observed = parseInstant(latest.updatedAt)
+    val fresh = !latest.stale && !isStale(observed)
+    val volts = latest.value("grid_voltage")
+    val on = volts != null && volts >= 100.0
+    val color = when { !fresh -> Hues.Warning; on -> Grid; else -> Hues.Discharging }
+    val title = when {
+        volts == null -> "Grid status unknown"
+        on -> "Grid is on · ${num(volts, 0)} V"
+        else -> "Power cut"
+    }
+    val detail = when {
+        volts == null -> "No grid voltage in the last reading."
+        on -> {
+            val grid = latest.value("grid_power") ?: 0.0
+            if (grid >= 50.0) "Importing ${"%.2f".format(Locale.US, grid / 1000)} kW from the grid." else "Not importing; solar and battery cover the home."
+        }
+        else -> {
+            val soc = latest.value("battery_soc")
+            val home = latest.value("home_power")
+            val cap = now.settings.capacity
+            val reserve = now.settings.threshold
+            val left = if (soc != null && home != null && home > 50.0) duration(cap * (soc - reserve) / 100 / (home / 1000)) else null
+            val so = days?.lastOrNull()?.outages?.lastOrNull()?.minutes?.let { "Cut for about ${minutesText(it)} so far. " } ?: ""
+            so + (if (left != null) "Battery ${soc?.let { num(it, 0) }}% lasts about $left at ${"%.1f".format(Locale.US, home!! / 1000)} kW." else "Running on the battery.")
+        }
+    }
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), color = color.copy(alpha = 0.14f), border = androidx.compose.foundation.BorderStroke(1.dp, color.copy(alpha = 0.5f))) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+            Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(if (fresh) freshnessLabel(observed) else "Last reading ${observed?.let { clockTime(it) } ?: "unknown"}", style = MaterialTheme.typography.labelSmall, color = if (fresh) MaterialTheme.colorScheme.onSurfaceVariant else Hues.Warning)
         }
     }
 }
