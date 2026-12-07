@@ -18,13 +18,64 @@ import com.uzairbukhari.photon.data.AlertItem
 object Notifications {
     const val CHANNEL = "alerts"
 
+    const val POWER = "power"
+    const val BATTERY = "battery"
+    const val DEVICES = "devices"
+    const val SOURCE = "source"
+    const val UPDATES = "updates"
+    const val ACTION_MODE = "com.uzairbukhari.photon.SET_MODE"
+    const val EXTRA_MODE = "mode"
+    private const val SOURCE_ID = 9002
+
     fun createChannel(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java)
-        manager.createNotificationChannel(
-            NotificationChannel(CHANNEL, "Home alerts", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "Low battery, offline devices and other alerts you turned on"
-            },
+        fun channel(id: String, name: String, importance: Int, text: String) =
+            manager.createNotificationChannel(NotificationChannel(id, name, importance).apply { description = text })
+        channel(CHANNEL, "Home alerts", NotificationManager.IMPORTANCE_HIGH, "Other alerts you turned on")
+        channel(POWER, "Power cuts", NotificationManager.IMPORTANCE_HIGH, "When the grid goes off or comes back")
+        channel(BATTERY, "Battery", NotificationManager.IMPORTANCE_HIGH, "Low battery and reserve warnings")
+        channel(DEVICES, "Devices", NotificationManager.IMPORTANCE_DEFAULT, "Devices that go offline or come back")
+        channel(SOURCE, "Power source", NotificationManager.IMPORTANCE_LOW, "Stays visible while the home runs on the grid")
+        channel(UPDATES, "App updates", NotificationManager.IMPORTANCE_LOW, "A new version of Photon is ready")
+    }
+
+    /** Picks the channel for an alert from its wording, so each kind can be muted on its own. */
+    fun channelFor(alert: AlertItem): String {
+        val text = (alert.title + " " + alert.body).lowercase()
+        return when {
+            "power cut" in text || "grid" in text -> POWER
+            "battery" in text || "reserve" in text -> BATTERY
+            "offline" in text || "device" in text -> DEVICES
+            else -> CHANNEL
+        }
+    }
+
+    /** Ongoing notice while the home runs on the grid; cleared when it is back on the battery. */
+    @SuppressLint("MissingPermission")
+    fun showSource(context: Context, onGrid: Boolean, since: String?, by: String?) {
+        val manager = NotificationManagerCompat.from(context)
+        if (!onGrid) { manager.cancel(SOURCE_ID); return }
+        if (!canPost(context)) return
+        val open = PendingIntent.getActivity(
+            context, 2, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
+        val back = PendingIntent.getBroadcast(
+            context, 3, Intent(context, ModeReceiver::class.java).setAction(ACTION_MODE).putExtra(EXTRA_MODE, "battery"),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val sinceText = com.uzairbukhari.photon.ui.parseInstant(since)?.let { "since " + com.uzairbukhari.photon.ui.clockTime(it) }
+        val detail = listOfNotNull(by, sinceText).joinToString(" · ")
+        val notification = NotificationCompat.Builder(context, SOURCE)
+            .setSmallIcon(R.drawable.ic_stat_photon)
+            .setContentTitle("Running on the grid")
+            .setContentText(detail.ifBlank { "The battery is resting." })
+            .setContentIntent(open)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .addAction(0, "Back to battery", back)
+            .build()
+        manager.notify(SOURCE_ID, notification)
     }
 
     fun canPost(context: Context): Boolean =
@@ -37,7 +88,7 @@ object Notifications {
             context, 0, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val notification = NotificationCompat.Builder(context, CHANNEL)
+        val notification = NotificationCompat.Builder(context, channelFor(alert))
             .setSmallIcon(R.drawable.ic_stat_photon)
             .setContentTitle(alert.title.ifBlank { "Photon" })
             .setContentText(alert.body)

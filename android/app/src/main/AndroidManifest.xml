@@ -33,6 +33,8 @@
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info" />
         </receiver>
 
+        <receiver android:name=".work.ModeReceiver" android:exported="false" />
+
         <service
             android:name=".tile.PhotonTileService"
             android:exported="true"
