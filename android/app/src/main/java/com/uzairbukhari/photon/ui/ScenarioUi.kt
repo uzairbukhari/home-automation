@@ -165,16 +165,14 @@ fun ModeCard(model: ScenariosViewModel, onOpenAutomations: () -> Unit) {
     }
 }
 
-@Composable
-fun SmartRulesList(model: ScenariosViewModel, devices: List<Device>, onEdit: (Scenario) -> Unit, modifier: Modifier = Modifier) {
-    val state by model.state.collectAsStateWithLifecycle()
+/** The power rules as items of a shared list. */
+fun androidx.compose.foundation.lazy.LazyListScope.smartRuleItems(state: ScenariosState, model: ScenariosViewModel, devices: List<Device>, onEdit: (Scenario) -> Unit) {
     val data = state.snapshot
-    androidx.compose.foundation.lazy.LazyColumn(modifier, contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp, 12.dp, 16.dp, 96.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (data == null) item { Text(state.error ?: "Loading…", color = MaterialTheme.colorScheme.onSurfaceVariant) }
         if (data != null && !data.writesEnabled) item { Text("Changing the inverter is switched off on the server, so rules that change the power source will not act.", color = Hues.Warning, style = MaterialTheme.typography.bodySmall) }
         if (data != null && data.scenarios.isEmpty()) item { Text("Start with one that protects your battery. Tap + and pick: Big load, no sun, Run on grid, Undo when it clears.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
         state.message?.let { msg -> item { Text(msg, color = Hues.Warning, style = MaterialTheme.typography.bodySmall) } }
-        items(data?.scenarios ?: emptyList(), key = { it.id }) { s ->
+        items(data?.scenarios ?: emptyList(), key = { "p-" + it.id }) { s ->
             Surface(Modifier.fillMaxWidth().clickable { onEdit(s) }, shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainer, border = if (s.status == "acting") BorderStroke(1.dp, Hues.Grid.copy(alpha = 0.6f)) else null) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -191,7 +189,6 @@ fun SmartRulesList(model: ScenariosViewModel, devices: List<Device>, onEdit: (Sc
                 }
             }
         }
-    }
 }
 
 fun plugOptions(devices: List<Device>): List<Pair<ScenarioPlug, String>> = devices.flatMap { d ->
