@@ -143,26 +143,28 @@ export function ReportScreen() {
       {report && bill && (
         <div style={{ opacity: loading ? 0.6 : 1 }}>
           <div className="bill-hero">
-            <span>{bill.current ? 'Estimated bill' : 'Bill'}</span>
-            <strong>{rupees(bill.current ? bill.estimatedBill : bill.currentBill)}</strong>
+            <span>{bill.current ? 'Current bill' : 'Bill'}</span>
+            <strong>{rupees(bill.currentBill)}</strong>
             <small>
-              {bill.current ? `${rupees(bill.currentBill)} so far · ` : ''}
-              {bill.rate !== null ? `Rs ${bill.rate} per unit` : ''}
+              {number(bill.gridKwh)} grid units
+              {bill.rate !== null ? ` · Rs ${bill.rate} per unit` : ''}
+              {bill.current && bill.projectedBill !== null ? ` · on pace for ${rupees(bill.projectedBill)}` : ''}
             </small>
           </div>
           <div className="bill-stats">
             <div>
+              <span>Estimated bill</span>
+              <strong>{rupees(bill.billWithoutSolar)}</strong>
+              <small>
+                without solar · {number((bill.gridKwh ?? 0) + (bill.solarKwh ?? 0))} units
+                {bill.rateWithoutSolar != null ? ` at Rs ${bill.rateWithoutSolar}` : ''}
+              </small>
+            </div>
+            <div>
               <span>{bill.current ? 'Saved so far' : 'Saved'}</span>
               <strong>{rupees(bill.savings)}</strong>
-              <small>{number(bill.solarKwh)} solar units</small>
+              <small>estimated − current</small>
             </div>
-            {bill.current && (
-              <div>
-                <span>Estimated saving</span>
-                <strong>{rupees(bill.estimatedSavings)}</strong>
-                <small>full cycle</small>
-              </div>
-            )}
             <div>
               <span>Saved to date</span>
               <strong>{rupees(bill.savedToDate)}</strong>

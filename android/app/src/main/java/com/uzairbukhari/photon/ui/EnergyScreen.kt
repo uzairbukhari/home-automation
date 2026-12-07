@@ -385,23 +385,25 @@ private fun AppliancesTab(model: EnergyViewModel) {
         Loading(state) { data ->
             val b = data.bill
             Card {
-                Text(if (b.current) "Estimated bill" else "Bill", style = MaterialTheme.typography.labelLarge, color = Grid)
+                Text(if (b.current) "Current bill" else "Bill", style = MaterialTheme.typography.labelLarge, color = Grid)
                 Text(
-                    rupees(if (b.current) b.estimatedBill else b.currentBill),
+                    rupees(b.currentBill),
                     style = MaterialTheme.typography.displaySmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                 )
                 Text(
-                    (if (b.current) "${rupees(b.currentBill)} so far" else "") + (b.rate?.let { (if (b.current) " · " else "") + "Rs ${"%.0f".format(Locale.US, it)} per unit" } ?: ""),
+                    (b.gridKwh?.let { "${"%.0f".format(Locale.US, it)} grid units" } ?: "") +
+                        (b.rate?.let { " · Rs ${"%.0f".format(Locale.US, it)} per unit" } ?: "") +
+                        (if (b.current) b.projectedBill?.let { " · on pace for ${rupees(it)}" } ?: "" else ""),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(Modifier.weight(1f)) { Card { Stat(if (b.current) "Saved so far" else "Saved", rupees(b.savings), Solar) } }
-                if (b.current) Box(Modifier.weight(1f)) { Card { Stat("Estimated saving", rupees(b.estimatedSavings), Solar) } }
+                Box(Modifier.weight(1f)) { Card { Stat("Estimated bill", rupees(b.billWithoutSolar), Grid); Text("without solar" + (b.rateWithoutSolar?.let { " · Rs ${"%.0f".format(Locale.US, it)}/unit" } ?: ""), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
+                Box(Modifier.weight(1f)) { Card { Stat(if (b.current) "Saved so far" else "Saved", rupees(b.savings), Solar); Text("estimated − current", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
             }
             Card {
                 Stat("Saved to date", rupees(b.savedToDate), Hues.Battery)
