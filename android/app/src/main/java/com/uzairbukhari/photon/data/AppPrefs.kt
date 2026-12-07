@@ -31,13 +31,16 @@ class AppPrefs(private val store: SecureStore) {
         _biometric.value = on
     }
 
-    private val _tileDevice = MutableStateFlow(store.getPlain(TILE))
-    val tileDevice: StateFlow<String?> = _tileDevice.asStateFlow()
+    private val _tileDevices = MutableStateFlow(
+        (store.getPlain(TILES) ?: store.getPlain(TILE) ?: "").split(",").filter { it.isNotBlank() }.take(MAX_TILES),
+    )
+    val tileDevices: StateFlow<List<String>> = _tileDevices.asStateFlow()
 
-    /** The device the Quick Settings tile switches on and off. */
-    fun setTileDevice(id: String?) {
-        if (id == null) store.remove(TILE) else store.putPlain(TILE, id)
-        _tileDevice.value = id
+    /** Devices behind the Quick Settings tiles, in tile order (up to three). Adding a fourth replaces the oldest. */
+    fun addTileDevice(id: String) {
+        val next = (_tileDevices.value.filter { it != id } + id).takeLast(MAX_TILES)
+        store.putPlain(TILES, next.joinToString(","))
+        _tileDevices.value = next
     }
 
     var lastAlertId: Long?
@@ -49,6 +52,8 @@ class AppPrefs(private val store: SecureStore) {
         const val DYNAMIC = "dynamic_colour"
         const val BIOMETRIC = "biometric"
         const val TILE = "tile_device"
+        const val TILES = "tile_devices"
+        const val MAX_TILES = 3
         const val LAST_ALERT = "last_alert_id"
     }
 }

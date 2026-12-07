@@ -222,8 +222,10 @@ fun EnergyFlow(snapshot: EnergySnapshot, today: DayToday? = null, lastReading: S
                 battery > 0 -> "Charging +${kw1(battery)} kW"
                 else -> "Discharging −${kw1(battery)} kW"
             }
-            val cardW = 124.dp
-            val cardH = 82.dp
+            // Grow the callouts with the system font size so large text is not clipped.
+            val textScale = density.fontScale.coerceIn(1f, 1.6f)
+            val cardW = (124 * textScale).dp
+            val cardH = (82 * textScale).dp
             fun place(node: FlowNode, dx: Float, dy: Float): IntOffset {
                 val a = iso.p(Anchors.getValue(node))
                 val w = with(density) { cardW.toPx() }

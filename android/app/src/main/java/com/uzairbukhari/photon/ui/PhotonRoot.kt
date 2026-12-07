@@ -149,10 +149,41 @@ private fun SignedInApp(graph: Graph, startTab: String? = null) {
         }
         Column(Modifier.weight(1f).fillMaxSize()) {
           update?.let { info ->
+            var progress by remember { mutableStateOf<Float?>(null) }
+            var error by remember { mutableStateOf<String?>(null) }
             Surface(color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth()) {
-                Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Update ${info.versionName} is ready", Modifier.weight(1f), color = MaterialTheme.colorScheme.onPrimaryContainer)
-                    TextButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(UpdateChecker(graph.api).apkUrl(info)))) }) { Text("Download") }
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            error ?: if (progress != null) "Downloading ${info.versionName}…" else "Update ${info.versionName} is ready",
+                            Modifier.weight(1f),
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                        if (progress == null) {
+                            TextButton(onClick = { update = null }) { Text("Later") }
+                            TextButton(onClick = {
+                                if (!com.uzairbukhari.photon.update.UpdateInstaller.ensureAllowed(context)) {
+                                    error = "Allow installs from Photon, then tap Install again."
+                                    return@TextButton
+                                }
+                                error = null
+                                progress = 0f
+                                scope.launch {
+                                    try {
+                                        val apk = com.uzairbukhari.photon.update.UpdateInstaller.download(context, UpdateChecker(graph.api).apkUrl(info)) { progress = it }
+                                        com.uzairbukhari.photon.update.UpdateInstaller.install(context, apk)
+                                    } catch (e: java.io.IOException) {
+                                        error = e.message ?: "The download failed."
+                                    }
+                                    progress = null
+                                }
+                            }) { Text("Install") }
+                        }
+                    }
+                    progress?.let { value ->
+                        if (value >= 0f) androidx.compose.material3.LinearProgressIndicator(progress = { value }, modifier = Modifier.fillMaxWidth())
+                        else androidx.compose.material3.LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    }
                 }
             }
           }
@@ -180,8 +211,8 @@ private fun SignedInApp(graph: Graph, startTab: String? = null) {
                 }
                 Tab.Devices -> {
                     val model = devicesModel
-                    val tileDevice by graph.prefs.tileDevice.collectAsStateWithLifecycle()
-                    DevicesScreen(model, tileDevice, onTile = { graph.prefs.setTileDevice(it) }) { message -> scope.launch { snackbar.showSnackbar(message) } }
+                    val tileDevices by graph.prefs.tileDevices.collectAsStateWithLifecycle()
+                    DevicesScreen(model, tileDevices, onTile = { graph.prefs.addTileDevice(it) }) { message -> scope.launch { snackbar.showSnackbar(message) } }
                 }
                 Tab.Automations -> {
                     val model: AutomationsViewModel = viewModel(factory = AutomationsViewModel.factory(graph))

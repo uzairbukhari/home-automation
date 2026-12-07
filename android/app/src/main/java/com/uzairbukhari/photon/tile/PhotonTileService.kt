@@ -17,7 +17,7 @@ import kotlinx.serialization.json.put
 import java.io.IOException
 
 /** Quick Settings tile that switches the device chosen in the app (Devices > device > Quick Settings tile). */
-class PhotonTileService : TileService() {
+abstract class DeviceTileBase(private val slot: Int) : TileService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val graph get() = (application as PhotonApp).graph
 
@@ -50,7 +50,7 @@ class PhotonTileService : TileService() {
     }
 
     private suspend fun currentDevice(): Device? {
-        val id = graph.prefs.tileDevice.value ?: return null
+        val id = graph.prefs.tileDevices.value.getOrNull(slot) ?: return null
         if (!graph.session.signedIn.value) return null
         return try {
             AppJson.decodeFromString<DevicesResponse>(graph.repository.read("/api/devices").body).devices.firstOrNull { it.id == id }
@@ -66,7 +66,7 @@ class PhotonTileService : TileService() {
         tile.label = device?.title ?: "Photon"
         tile.subtitle = when {
             !graph.session.signedIn.value -> "Sign in to the app"
-            graph.prefs.tileDevice.value == null -> "Pick a device in the app"
+            graph.prefs.tileDevices.value.getOrNull(slot) == null -> "Pick a device in the app"
             device == null -> "Unavailable"
             !device.controllable -> "Offline"
             on == null -> "No switch"
@@ -80,3 +80,7 @@ class PhotonTileService : TileService() {
         tile.updateTile()
     }
 }
+
+class PhotonTileService : DeviceTileBase(0)
+class DeviceTile2 : DeviceTileBase(1)
+class DeviceTile3 : DeviceTileBase(2)
