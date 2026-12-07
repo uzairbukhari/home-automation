@@ -34,6 +34,12 @@ class BackgroundWorker(context: Context, params: WorkerParameters) : CoroutineWo
         } catch (_: IOException) {
             // Offline or the server is busy: try again at the next run.
         }
+        try {
+            val snap = AppJson.decodeFromString<com.uzairbukhari.photon.data.ScenarioSnapshot>(graph.api.get("/api/scenarios"))
+            Notifications.showSource(applicationContext, snap.mode == "grid", snap.gridSince, snap.gridBy)
+        } catch (_: Exception) {
+            // Keep whatever is showing; the next run corrects it.
+        }
         WidgetUpdater.update(applicationContext, graph)
         return Result.success()
     }
