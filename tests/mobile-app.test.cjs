@@ -63,3 +63,11 @@ test('Remaining token life is read from the signed payload',async()=>{
   assert.ok(left>3.9*86_400_000&&left<4.1*86_400_000);
   assert.equal(sessionRemainingMs('garbage',now),null);
 });
+test('Push is off without a service account and builds a data message when on',()=>{
+  const {serviceAccount,fcmMessage}=require('../lib/push.ts');
+  assert.equal(serviceAccount(undefined),null);
+  assert.equal(serviceAccount('not json'),null);
+  assert.equal(serviceAccount('{"client_email":"a@b","private_key":"k","project_id":"p"}').project_id,'p');
+  const m=fcmMessage('tok',{id:7,title:'T',body:'B',url:'/'});
+  assert.equal(m.message.token,'tok');assert.equal(m.message.data.title,'T');assert.equal(m.message.data.id,'7');assert.equal(m.message.android.priority,'HIGH');
+});

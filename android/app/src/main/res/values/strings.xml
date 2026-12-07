@@ -5,4 +5,6 @@
     <string name="shortcut_grid">Grid</string>
     <string name="shortcut_billing">Billing</string>
     <string name="shortcut_devices">Devices</string>
+    <string name="widget_battery_description">Battery level and what it is doing</string>
+    <string name="widget_device_description">Switch your first quick-tile device on or off</string>
 </resources>
