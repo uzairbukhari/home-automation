@@ -5,6 +5,9 @@ plugins {
     id 'org.jetbrains.kotlin.plugin.serialization'
 }
 
+// Push turns on when google-services.json (from the Firebase console) is added to this folder.
+if (file('google-services.json').exists()) apply plugin: 'com.google.gms.google-services'
+
 def releaseStore = System.getenv('PHOTON_KEYSTORE')
 
 android {
@@ -64,6 +67,7 @@ dependencies {
     implementation 'androidx.work:work-runtime-ktx:2.10.5'
     implementation 'androidx.biometric:biometric:1.1.0'
     implementation 'androidx.fragment:fragment-ktx:1.8.9'
+    implementation 'com.google.firebase:firebase-messaging:24.1.2'
     implementation 'com.squareup.okhttp3:okhttp:5.1.0'
     implementation 'org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0'
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2'

@@ -45,6 +45,7 @@ object WidgetUpdater {
 
     suspend fun update(context: Context, graph: Graph) {
         val manager = AppWidgetManager.getInstance(context)
+        ExtraWidgets.update(context, graph)
         val ids = manager.getAppWidgetIds(ComponentName(context, PhotonWidget::class.java))
         if (ids.isEmpty()) return
         val result = try {

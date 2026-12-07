@@ -110,6 +110,7 @@ private fun SignedInApp(graph: Graph, startTab: String? = null) {
     LaunchedEffect(Unit) { update = UpdateChecker(graph.api).newer() }
     // Keeps the sign-in alive: the server renews the token when it is close to expiring.
     LaunchedEffect(Unit) { runCatching { graph.api.renewSession() } }
+    LaunchedEffect(Unit) { com.uzairbukhari.photon.work.PushRegistration.register(context, graph) }
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         containerColor = MaterialTheme.colorScheme.background,
