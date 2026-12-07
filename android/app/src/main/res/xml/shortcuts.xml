@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="grid" android:enabled="true" android:icon="@drawable/ic_tile" android:shortcutShortLabel="@string/shortcut_grid">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.uzairbukhari.photon" android:targetClass="com.uzairbukhari.photon.MainActivity">
+            <extra android:name="tab" android:value="Grid" />
+        </intent>
+    </shortcut>
+    <shortcut android:shortcutId="billing" android:enabled="true" android:icon="@drawable/ic_tile" android:shortcutShortLabel="@string/shortcut_billing">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.uzairbukhari.photon" android:targetClass="com.uzairbukhari.photon.MainActivity">
+            <extra android:name="tab" android:value="Costs" />
+        </intent>
+    </shortcut>
+    <shortcut android:shortcutId="devices" android:enabled="true" android:icon="@drawable/ic_tile" android:shortcutShortLabel="@string/shortcut_devices">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.uzairbukhari.photon" android:targetClass="com.uzairbukhari.photon.MainActivity">
+            <extra android:name="tab" android:value="Devices" />
+        </intent>
+    </shortcut>
+</shortcuts>

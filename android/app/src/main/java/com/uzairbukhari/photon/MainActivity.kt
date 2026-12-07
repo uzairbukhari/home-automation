@@ -30,10 +30,11 @@ class MainActivity : FragmentActivity() {
         enableEdgeToEdge()
         setContent {
             val theme by graph.prefs.theme.collectAsStateWithLifecycle()
+            val dynamic by graph.prefs.dynamicColour.collectAsStateWithLifecycle()
             val lockOn by graph.prefs.biometric.collectAsStateWithLifecycle()
-            PhotonTheme(theme) {
+            PhotonTheme(theme, dynamic) {
                 Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-                    if (lockOn && locked) LockScreen(onUnlock = ::unlock) else PhotonRoot(graph)
+                    if (lockOn && locked) LockScreen(onUnlock = ::unlock) else PhotonRoot(graph, intent?.getStringExtra("tab"))
                 }
             }
         }

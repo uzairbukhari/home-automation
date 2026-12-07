@@ -67,11 +67,18 @@ private val Light = lightColorScheme(
 )
 
 @Composable
-fun PhotonTheme(mode: String = "system", content: @Composable () -> Unit) {
+fun PhotonTheme(mode: String = "system", dynamic: Boolean = false, content: @Composable () -> Unit) {
     val dark = when (mode) {
         "dark" -> true
         "light" -> false
         else -> isSystemInDarkTheme()
     }
-    MaterialTheme(colorScheme = if (dark) Dark else Light, typography = PhotonTypography, content = content)
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scheme = when {
+        dynamic && android.os.Build.VERSION.SDK_INT >= 31 ->
+            if (dark) androidx.compose.material3.dynamicDarkColorScheme(context) else androidx.compose.material3.dynamicLightColorScheme(context)
+        dark -> Dark
+        else -> Light
+    }
+    MaterialTheme(colorScheme = scheme, typography = PhotonTypography, content = content)
 }

@@ -78,7 +78,7 @@ private val moreTabs = listOf(Tab.Energy, Tab.Devices, Tab.Automations, Tab.Sett
 private val railTabs = listOf(Tab.Overview, Tab.Battery, Tab.Grid, Tab.Costs, Tab.Energy, Tab.Devices, Tab.Automations, Tab.Settings)
 
 @Composable
-fun PhotonRoot(graph: Graph) {
+fun PhotonRoot(graph: Graph, startTab: String? = null) {
     val signedIn by graph.session.signedIn.collectAsStateWithLifecycle()
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         if (signedIn) SignedInApp(graph) else {
@@ -90,7 +90,7 @@ fun PhotonRoot(graph: Graph) {
 
 @Composable
 private fun SignedInApp(graph: Graph) {
-    var tab by rememberSaveable { mutableStateOf(Tab.Overview) }
+    var tab by rememberSaveable { mutableStateOf(Tab.entries.firstOrNull { it.name == startTab } ?: Tab.Overview) }
     // Back from a More page returns to More, from anywhere else to Home, then leaves the app.
     androidx.activity.compose.BackHandler(enabled = tab != Tab.Overview) { tab = if (tab in moreTabs) Tab.More else Tab.Overview }
     val screens = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
