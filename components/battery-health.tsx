@@ -44,7 +44,7 @@ export function BatteryHealth({ capacity }: { capacity: number }) {
         <div><span>Taken out of the battery</span><strong>{num(stats?.dischargedKwh, 0)} kWh</strong></div>
         <div><span>Days tracked</span><strong>{stats?.trackedDays ?? '—'}</strong></div>
       </div>
-      <p className="report-footnote">{gap ? 'The inverter counts less energy going in than coming out, so the charging figure is probably low. ' : ''}Your battery does not report its own health, so the app works it out from the inverter's readings. Treat it as a guide.</p>
+      <p className="report-footnote">{gap ? 'The inverter counts less energy going in than coming out, so the charging figure is probably low. ' : ''}Your battery does not report its own health, so the app works it out from the inverter&apos;s readings. Treat it as a guide.</p>
     </Card>
   );
 }
