@@ -60,7 +60,7 @@ private val CATEGORIES = listOf(
     Triple("battery", "Battery", "Capacity and reserve"),
     Triple("billing", "Electricity & billing", "Tariffs and billing cycle"),
     Triple("notifications", "Alerts", "What should notify you"),
-    Triple("appearance", "Appearance", "System, light or dark"),
+    Triple("appearance", "Appearance", "Light, dark and colours"),
     Triple("storage", "Collection & storage", "Data collection health"),
     Triple("account", "Account & app", "Server, version and sign out"),
 )
@@ -283,6 +283,10 @@ private fun AppearancePage(graph: Graph) {
             RadioButton(selected = theme == key, onClick = { graph.prefs.setTheme(key) })
             Text(label, color = MaterialTheme.colorScheme.onBackground)
         }
+    }
+    if (android.os.Build.VERSION.SDK_INT >= 31) {
+        val dynamic by graph.prefs.dynamicColour.collectAsStateWithLifecycle()
+        SwitchRow("Match wallpaper colours", "Menus and buttons follow your wallpaper. Solar, grid and battery colours stay the same.", dynamic) { graph.prefs.setDynamicColour(it) }
     }
 }
 

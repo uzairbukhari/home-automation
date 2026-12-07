@@ -14,6 +14,15 @@ class AppPrefs(private val store: SecureStore) {
         _theme.value = mode
     }
 
+    private val _dynamic = MutableStateFlow(store.getPlain(DYNAMIC) == "1")
+    val dynamicColour: StateFlow<Boolean> = _dynamic.asStateFlow()
+
+    /** Use the wallpaper colours (Android 12 and later) for the app chrome. Energy colours stay fixed. */
+    fun setDynamicColour(on: Boolean) {
+        store.putPlain(DYNAMIC, if (on) "1" else "0")
+        _dynamic.value = on
+    }
+
     private val _biometric = MutableStateFlow(store.getPlain(BIOMETRIC) == "1")
     val biometric: StateFlow<Boolean> = _biometric.asStateFlow()
 
@@ -37,6 +46,7 @@ class AppPrefs(private val store: SecureStore) {
 
     private companion object {
         const val THEME = "theme"
+        const val DYNAMIC = "dynamic_colour"
         const val BIOMETRIC = "biometric"
         const val TILE = "tile_device"
         const val LAST_ALERT = "last_alert_id"
