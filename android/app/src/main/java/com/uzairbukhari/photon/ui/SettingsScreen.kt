@@ -164,21 +164,8 @@ private fun BillingPage(which: String, state: SettingsState, model: SettingsView
         NumberField("Reserve level (%)", draft.threshold, { draft = draft.copy(threshold = it ?: draft.threshold) }, Modifier.fillMaxWidth())
         Hint("The reserve is the battery level shown on the energy flow and used for time-at-reserve reports.")
     } else {
-        NumberField("Unit rate (Rs per kWh)", draft.unitRate, { draft = draft.copy(unitRate = it ?: draft.unitRate) }, Modifier.fillMaxWidth())
-        NumberField("Reference rate (Rs per kWh)", draft.referenceRate, { draft = draft.copy(referenceRate = it ?: draft.referenceRate) }, Modifier.fillMaxWidth())
-        NumberField("Fixed charges (Rs)", draft.fixedCharges, { draft = draft.copy(fixedCharges = it ?: draft.fixedCharges) }, Modifier.fillMaxWidth())
-        NumberField("Adjustments (Rs)", draft.adjustments, { draft = draft.copy(adjustments = it ?: draft.adjustments) }, Modifier.fillMaxWidth())
         NumberField("Billing day of month (1–28)", draft.billingDay.toDouble(), { draft = draft.copy(billingDay = (it ?: draft.billingDay.toDouble()).toInt()) }, Modifier.fillMaxWidth(), integer = true)
-        SwitchRow("Time-of-use pricing", "Different rates at peak and off-peak hours.", draft.timeOfUse) { draft = draft.copy(timeOfUse = it) }
-        if (draft.timeOfUse) {
-            NumberField("Peak rate (Rs per kWh)", draft.peakRate, { draft = draft.copy(peakRate = it ?: draft.peakRate) }, Modifier.fillMaxWidth())
-            NumberField("Off-peak rate (Rs per kWh)", draft.offPeakRate, { draft = draft.copy(offPeakRate = it ?: draft.offPeakRate) }, Modifier.fillMaxWidth())
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(draft.peakStart, { draft = draft.copy(peakStart = it.take(5)) }, label = { Text("Peak from") }, singleLine = true, modifier = Modifier.weight(1f))
-                OutlinedTextField(draft.peakEnd, { draft = draft.copy(peakEnd = it.take(5)) }, label = { Text("Peak until") }, singleLine = true, modifier = Modifier.weight(1f))
-            }
-        }
-        Hint("Tax status and detailed tariff options are kept as set on the website.")
+        Hint("The bill is worked out from the protected-customer tariff (2 kW sanctioned load) and the highest-slab rate for the without-solar estimate. Rates are set in the app's code for now, so they are not editable here.")
     }
     Button(onClick = { model.saveBilling(draft) }, enabled = !state.saving && !section.offline && draft != data) { Text("Save") }
 }

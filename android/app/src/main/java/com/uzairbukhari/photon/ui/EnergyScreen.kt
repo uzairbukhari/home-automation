@@ -552,10 +552,7 @@ private fun AppliancesTab(model: EnergyViewModel) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(Modifier.weight(1f)) { Card { Stat("Estimated bill", rupees(b.billWithoutSolar), Grid); Text("without solar" + (b.rateWithoutSolar?.let { " · Rs ${"%.0f".format(Locale.US, it)}/unit" } ?: ""), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
-                Box(Modifier.weight(1f)) { Card { Stat(if (b.current) "Saved so far" else "Saved", rupees(b.savings), Solar); Text("estimated − current", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
-            }
+            SavingCard(b.current, b.currentBill, b.billWithoutSolar, b.savings, b.rateWithoutSolar)
             Card {
                 Stat("Saved to date", rupees(b.savedToDate), Hues.Battery)
                 Text(
@@ -570,6 +567,36 @@ private fun AppliancesTab(model: EnergyViewModel) {
             }
             GroupCard("By device", data.devices)
         }
+    }
+}
+
+/** With and without solar, side by side: the bill you got against the bill you would have had. */
+@Composable
+private fun SavingCard(current: Boolean, withSolar: Double?, without: Double?, saved: Double?, rate: Double?) {
+    Card {
+        Text(if (current) "Saved so far this cycle" else "Saved this cycle", style = MaterialTheme.typography.labelLarge, color = Hues.Battery)
+        Text(rupees(saved), style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+        val top = maxOf(without ?: 0.0, withSolar ?: 0.0, 1.0)
+        listOf(
+            Triple("Without solar", without, Grid),
+            Triple(if (current) "Your bill so far" else "Your bill", withSolar, Solar),
+        ).forEach { (label, value, color) ->
+            Column {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                    Text(rupees(value), color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
+                }
+                Spacer(Modifier.height(4.dp))
+                Surface(Modifier.fillMaxWidth().height(10.dp), shape = RoundedCornerShape(5.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+                    Box(Modifier.fillMaxWidth(((value ?: 0.0) / top).toFloat().coerceIn(0.02f, 1f)).height(10.dp).background(color, RoundedCornerShape(5.dp)))
+                }
+            }
+        }
+        Text(
+            "Without solar is every unit (grid and solar) billed at the highest rate" + (rate?.let { ", about Rs ${"%.0f".format(Locale.US, it)} a unit" } ?: "") + ".",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
