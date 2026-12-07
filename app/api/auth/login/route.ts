@@ -1,3 +1,4 @@
+import { clientIp } from '@/lib/client-ip';
 import { env } from '@/lib/env';
 import { sameOrigin } from '@/lib/owner-auth';
 import { loginLocked, recordLoginFailure } from '@/lib/login-throttle';
@@ -13,7 +14,7 @@ export async function POST(request: Request) {
 
   const form = await request.formData();
   const returnTo = safeReturnPath(String(form.get('return_to') ?? ''));
-  const ip = request.headers.get('cf-connecting-ip') ?? 'unknown';
+  const ip = clientIp(request);
   const retry = (error: string) => new Response(null, { status: 303, headers: { location: `/login?error=${error}&return_to=${encodeURIComponent(returnTo)}` } });
 
   if (await loginLocked(ip)) return retry('locked');

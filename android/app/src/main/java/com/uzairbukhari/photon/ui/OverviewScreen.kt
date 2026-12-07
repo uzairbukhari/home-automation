@@ -60,7 +60,7 @@ import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun OverviewScreen(model: OverviewViewModel, scenarios: ScenariosViewModel, onOpenAutomations: () -> Unit) {
+fun OverviewScreen(model: OverviewViewModel, scenarios: ScenariosViewModel, onOpenAutomations: () -> Unit, onMessage: (String) -> Unit = {}) {
     val state by model.state.collectAsStateWithLifecycle()
     var showConnections by rememberSaveable { mutableStateOf(false) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -72,6 +72,10 @@ fun OverviewScreen(model: OverviewViewModel, scenarios: ScenariosViewModel, onOp
                 delay(nextPollDelayMs(parseInstant(model.state.value.latest?.updatedAt)))
             }
         }
+    }
+
+    LaunchedEffect(state.notice) {
+        state.notice?.let { onMessage(it); model.dismissNotice() }
     }
 
     LaunchedEffect(lifecycle) {
@@ -89,7 +93,6 @@ fun OverviewScreen(model: OverviewViewModel, scenarios: ScenariosViewModel, onOp
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Header(state, onRefresh = model::refreshFromInverter, onToggleConnections = { showConnections = !showConnections })
-            state.notice?.let { Banner(it, MaterialTheme.colorScheme.primary) }
             when {
                 state.loading -> Row(Modifier.fillMaxWidth().padding(48.dp), horizontalArrangement = Arrangement.Center) { CircularProgressIndicator() }
                 state.latest == null -> Banner(state.error ?: "No readings yet.", MaterialTheme.colorScheme.error)
@@ -124,7 +127,7 @@ private fun Header(state: OverviewState, onRefresh: () -> Unit, onToggleConnecti
 private fun Content(latest: SolarLatest, state: OverviewState, showConnections: Boolean, scenarios: ScenariosViewModel, onOpenAutomations: () -> Unit) {
     val observed = parseInstant(latest.updatedAt)
     val fresh = !latest.stale && !isStale(observed) && !state.offline
-    EnergyFlow(energySnapshot(latest, fresh), latest.today)
+    EnergyFlow(energySnapshot(latest, fresh), latest.today, lastReading = observed?.let { clockTime(it) })
     ModeCard(scenarios, onOpenAutomations)
 
     SolarCard(latest, fresh)
@@ -148,6 +151,9 @@ private fun Content(latest: SolarLatest, state: OverviewState, showConnections: 
     }
     Spacer(Modifier.height(8.dp))
 }
+
+private val ClockTime = java.time.format.DateTimeFormatter.ofPattern("h:mm a", java.util.Locale.US).withZone(java.time.ZoneId.systemDefault())
+internal fun clockTime(millis: Long): String = ClockTime.format(java.time.Instant.ofEpochMilli(millis))
 
 /** Share of today's home use not drawn from the grid, 0..100; null without a positive home total or a grid figure. */
 internal fun selfSufficiency(homeKwh: Double?, gridKwh: Double?): Int? =

@@ -37,6 +37,19 @@ export async function verifySession(token: string | undefined, secret: string | 
   }
 }
 
+/** Milliseconds until a signed token expires (call only after verifySession accepted it). */
+export function sessionRemainingMs(token: string | undefined, now = Date.now()): number | null {
+  try {
+    const exp = JSON.parse(fromBase64Url((token ?? '').split('.')[0] ?? '')).exp;
+    return typeof exp === 'number' ? exp - now : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The app renews its token when fewer than this many days are left. */
+export const RENEW_WITHIN_DAYS = 7;
+
 export function readCookie(header: string | null | undefined, name: string): string | undefined {
   for (const part of (header ?? '').split(';')) {
     const index = part.indexOf('=');

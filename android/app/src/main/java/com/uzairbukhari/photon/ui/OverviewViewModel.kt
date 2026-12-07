@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.uzairbukhari.photon.Graph
+import com.uzairbukhari.photon.data.decodeOrIo
 import com.uzairbukhari.photon.data.ApiException
 import com.uzairbukhari.photon.data.AppJson
 import com.uzairbukhari.photon.data.AppSettings
@@ -56,9 +57,9 @@ class OverviewViewModel(private val graph: Graph) : ViewModel() {
                     val providers = async { runCatching { repo.read("/api/connection-status") }.getOrNull() }
                     val settings = async { runCatching { repo.read("/api/settings") }.getOrNull() }
                     val solar = latest.await()
-                    val decoded = AppJson.decodeFromString<SolarLatest>(solar.body)
-                    val providerList = providers.await()?.let { AppJson.decodeFromString<ProvidersResponse>(it.body).providers }
-                    val appSettings = settings.await()?.let { AppJson.decodeFromString<AppSettings>(it.body) }
+                    val decoded = decodeOrIo<SolarLatest>(solar.body)
+                    val providerList = providers.await()?.let { decodeOrIo<ProvidersResponse>(it.body).providers }
+                    val appSettings = settings.await()?.let { decodeOrIo<AppSettings>(it.body) }
                     _state.update { old ->
                         old.copy(
                             loading = false,

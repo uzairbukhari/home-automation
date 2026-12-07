@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.uzairbukhari.photon.Graph
+import com.uzairbukhari.photon.data.decodeOrIo
 import com.uzairbukhari.photon.data.AlertPreferences
 import com.uzairbukhari.photon.data.AlertRule
 import com.uzairbukhari.photon.data.AppJson
@@ -48,7 +49,7 @@ class SettingsViewModel(private val graph: Graph) : ViewModel() {
             update { it.copy(billing = it.billing.copy(loading = true, error = null)) }
             try {
                 val got = graph.repository.read("/api/settings")
-                update { it.copy(billing = Section(AppJson.decodeFromString<BillingSettings>(got.body), offline = got.fromCache)) }
+                update { it.copy(billing = Section(decodeOrIo<BillingSettings>(got.body), offline = got.fromCache)) }
             } catch (error: IOException) {
                 update { it.copy(billing = it.billing.copy(loading = false, error = error.message)) }
             }
@@ -73,8 +74,8 @@ class SettingsViewModel(private val graph: Graph) : ViewModel() {
     fun loadConnections() {
         viewModelScope.launch {
             try {
-                val creds = AppJson.decodeFromString<CredentialStatus>(graph.api.get("/api/provider-credentials"))
-                val providers = AppJson.decodeFromString<ProvidersResponse>(graph.api.get("/api/connection-status")).providers
+                val creds = decodeOrIo<CredentialStatus>(graph.api.get("/api/provider-credentials"))
+                val providers = decodeOrIo<ProvidersResponse>(graph.api.get("/api/connection-status")).providers
                 update { it.copy(credentials = creds, providers = providers) }
             } catch (error: IOException) {
                 update { it.copy(message = error.message) }
@@ -119,8 +120,8 @@ class SettingsViewModel(private val graph: Graph) : ViewModel() {
                 val devices = runCatching { graph.repository.read("/api/devices") }.getOrNull()
                 update {
                     it.copy(
-                        alerts = Section(AppJson.decodeFromString<AlertPreferences>(got.body), offline = got.fromCache),
-                        devices = devices?.let { d -> AppJson.decodeFromString<DevicesResponse>(d.body).devices } ?: it.devices,
+                        alerts = Section(decodeOrIo<AlertPreferences>(got.body), offline = got.fromCache),
+                        devices = devices?.let { d -> decodeOrIo<DevicesResponse>(d.body).devices } ?: it.devices,
                     )
                 }
             } catch (error: IOException) {
@@ -164,7 +165,7 @@ class SettingsViewModel(private val graph: Graph) : ViewModel() {
             update { it.copy(storage = it.storage.copy(loading = true, error = null)) }
             try {
                 val got = graph.repository.read("/api/storage-health")
-                update { it.copy(storage = Section(AppJson.decodeFromString<StorageHealth>(got.body), offline = got.fromCache)) }
+                update { it.copy(storage = Section(decodeOrIo<StorageHealth>(got.body), offline = got.fromCache)) }
             } catch (error: IOException) {
                 update { it.copy(storage = it.storage.copy(loading = false, error = error.message)) }
             }

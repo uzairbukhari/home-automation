@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.uzairbukhari.photon.Graph
+import com.uzairbukhari.photon.data.decodeOrIo
 import com.uzairbukhari.photon.data.AppJson
 import com.uzairbukhari.photon.data.InverterChangeResult
 import com.uzairbukhari.photon.data.InverterData
@@ -40,7 +41,7 @@ class InverterViewModel(private val graph: Graph) : ViewModel() {
             update { it.copy(loading = true, error = null) }
             try {
                 val body = graph.api.get(if (fresh) "/api/inverter/settings?fresh=1" else "/api/inverter/settings")
-                update { it.copy(data = AppJson.decodeFromString<InverterData>(body), loading = false) }
+                update { it.copy(data = decodeOrIo<InverterData>(body), loading = false) }
             } catch (error: IOException) {
                 update { it.copy(loading = false, error = error.message ?: "Could not reach the server.") }
             }
@@ -62,7 +63,7 @@ class InverterViewModel(private val graph: Graph) : ViewModel() {
                     put("id", id); put("key", key)
                     if (expected != null) put("expected", expected)
                 }.toString())
-                describe(AppJson.decodeFromString<InverterChangeResult>(body))
+                describe(decodeOrIo<InverterChangeResult>(body))
             } catch (error: IOException) {
                 error.message ?: "Could not reach the server."
             }
@@ -80,7 +81,7 @@ class InverterViewModel(private val graph: Graph) : ViewModel() {
                     put("action", "start")
                     if (minutes == null) put("minutes", JsonNull) else put("minutes", minutes)
                 }.toString())
-                val result = AppJson.decodeFromString<InverterChangeResult>(body)
+                val result = decodeOrIo<InverterChangeResult>(body)
                 if (result.status == "extended") "Updated the switch-back time." else describe(result)
             } catch (error: IOException) {
                 error.message ?: "Could not reach the server."
@@ -95,7 +96,7 @@ class InverterViewModel(private val graph: Graph) : ViewModel() {
             update { it.copy(busy = true, note = "Sending. This can take up to 30 seconds…") }
             val note = try {
                 val body = graph.api.send("POST", "/api/inverter/grid-mode", buildJsonObject { put("action", "stop") }.toString())
-                val result = AppJson.decodeFromString<InverterChangeResult>(body)
+                val result = decodeOrIo<InverterChangeResult>(body)
                 if (result.status == "idle") "Already back on battery." else describe(result)
             } catch (error: IOException) {
                 error.message ?: "Could not reach the server."

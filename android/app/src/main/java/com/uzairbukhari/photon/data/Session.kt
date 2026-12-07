@@ -18,6 +18,11 @@ class Session(private val store: SecureStore) {
         _signedIn.value = true
     }
 
+    /** Swaps in a renewed token; the signed-in state does not change. */
+    fun renewToken(token: String) {
+        store.putSecret(TOKEN, token)
+    }
+
     fun signOut() {
         store.remove(TOKEN)
         _signedIn.value = false

@@ -48,3 +48,18 @@ test('App alert endpoint requires the owner and validates the cursor',async()=>{
     assert.equal((await route.GET(new Request('http://localhost/api/mobile/alerts'))).status,200);}
   finally{auth.user=old;}
 });
+test('Lockout buckets follow x-forwarded-for on Vercel, so one caller cannot lock out another',async()=>{
+  const {clientIp}=require('../lib/client-ip.ts');
+  assert.equal(clientIp(new Request('http://l/',{headers:{'x-forwarded-for':'9.9.9.9, 10.0.0.1'}})),'9.9.9.9');
+  assert.equal(clientIp(new Request('http://l/',{headers:{'x-real-ip':'8.8.8.8'}})),'8.8.8.8');
+  assert.equal(clientIp(new Request('http://l/',{headers:{'cf-connecting-ip':'7.7.7.7','x-forwarded-for':'9.9.9.9'}})),'7.7.7.7');
+  assert.equal(clientIp(new Request('http://l/')),'unknown');
+});
+test('Remaining token life is read from the signed payload',async()=>{
+  const {sessionRemainingMs}=require('../lib/session.ts');
+  const now=Date.now();
+  const token=await signSession({userId:'a',email:'e@x.com'},'s',now-26*86_400_000);
+  const left=sessionRemainingMs(token,now);
+  assert.ok(left>3.9*86_400_000&&left<4.1*86_400_000);
+  assert.equal(sessionRemainingMs('garbage',now),null);
+});

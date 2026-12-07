@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.uzairbukhari.photon.Graph
+import com.uzairbukhari.photon.data.decodeOrIo
 import com.uzairbukhari.photon.data.ActivityItem
 import com.uzairbukhari.photon.data.ActivityPage
 import com.uzairbukhari.photon.data.AppJson
@@ -52,8 +53,8 @@ class AutomationsViewModel(private val graph: Graph) : ViewModel() {
                 update {
                     it.copy(
                         loading = false,
-                        snapshot = AppJson.decodeFromString(snap.body),
-                        devices = devices?.let { d -> AppJson.decodeFromString<DevicesResponse>(d.body).devices } ?: it.devices,
+                        snapshot = decodeOrIo(snap.body),
+                        devices = devices?.let { d -> decodeOrIo<DevicesResponse>(d.body).devices } ?: it.devices,
                         offline = snap.fromCache,
                         error = null,
                     )
@@ -68,7 +69,7 @@ class AutomationsViewModel(private val graph: Graph) : ViewModel() {
         val cursor = _state.value.nextCursor ?: return
         viewModelScope.launch {
             try {
-                val page = AppJson.decodeFromString<ActivityPage>(graph.api.get("/api/automations/activity?cursor=$cursor"))
+                val page = decodeOrIo<ActivityPage>(graph.api.get("/api/automations/activity?cursor=$cursor"))
                 update { it.copy(activity = it.activity + page.items, nextCursor = page.nextCursor) }
             } catch (error: IOException) {
                 update { it.copy(message = error.message) }

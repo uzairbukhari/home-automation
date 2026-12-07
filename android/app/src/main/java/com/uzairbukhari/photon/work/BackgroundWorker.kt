@@ -22,6 +22,14 @@ class BackgroundWorker(context: Context, params: WorkerParameters) : CoroutineWo
         val graph = (applicationContext as PhotonApp).graph
         if (!graph.session.signedIn.value) return Result.success()
         try {
+            graph.api.renewSession()
+        } catch (error: com.uzairbukhari.photon.data.ApiException) {
+            // 401 already signed the app out; say so instead of letting the widget and alerts go quiet.
+            if (error.status == 401) { Notifications.showSignedOut(applicationContext); return Result.success() }
+        } catch (_: IOException) {
+            // Offline: try again at the next run.
+        }
+        try {
             checkAlerts(graph.prefs, graph.api)
         } catch (_: IOException) {
             // Offline or the server is busy: try again at the next run.
