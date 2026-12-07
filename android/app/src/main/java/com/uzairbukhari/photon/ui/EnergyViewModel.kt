@@ -18,6 +18,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.io.IOException
 
+/** What the Grid page needs to say whether the grid is on right now. */
+data class GridNow(val latest: com.uzairbukhari.photon.data.SolarLatest? = null, val settings: com.uzairbukhari.photon.data.AppSettings = com.uzairbukhari.photon.data.AppSettings(), val loading: Boolean = false)
+
 /** One loadable screen section: the data, whether it came from the saved copy, and any error. */
 data class Section<T>(val data: T? = null, val loading: Boolean = false, val offline: Boolean = false, val error: String? = null)
 
@@ -34,6 +37,8 @@ class EnergyViewModel(private val graph: Graph) : ViewModel() {
     val appliances: StateFlow<Section<AppliancesReport>> = _appliances.asStateFlow()
     val battery: StateFlow<Section<BatteryStats>> = _battery.asStateFlow()
     val grid: StateFlow<Section<GridResponse>> = _grid.asStateFlow()
+    private val _gridNow = MutableStateFlow(GridNow())
+    val gridNow: StateFlow<GridNow> = _gridNow.asStateFlow()
     private val jobs = mutableMapOf<String, Job>()
     private val reloaders = mutableMapOf<String, () -> Unit>()
 
@@ -42,7 +47,7 @@ class EnergyViewModel(private val graph: Graph) : ViewModel() {
         val slots = when (section) {
             EnergySection.Solar -> listOf("history", "reports")
             EnergySection.Battery -> listOf("battery")
-            EnergySection.Grid -> listOf("grid")
+            EnergySection.Grid -> { loadGridNow(); listOf("grid") }
             EnergySection.Costs -> listOf("appliances")
         }
         slots.forEach { reloaders[it]?.invoke() }
@@ -58,6 +63,20 @@ class EnergyViewModel(private val graph: Graph) : ViewModel() {
                 Section(decode(fetched.body), loading = false, offline = fetched.fromCache)
             } catch (error: IOException) {
                 flow.value.copy(loading = false, error = error.message ?: "Could not load this section.")
+            }
+        }
+    }
+
+    fun loadGridNow() {
+        jobs["gridNow"]?.cancel()
+        jobs["gridNow"] = viewModelScope.launch {
+            _gridNow.value = _gridNow.value.copy(loading = true)
+            try {
+                val latest = decodeOrIo<com.uzairbukhari.photon.data.SolarLatest>(graph.repository.read("/api/solar/latest?summary=1").body)
+                val settings = runCatching { decodeOrIo<com.uzairbukhari.photon.data.AppSettings>(graph.repository.read("/api/settings").body) }.getOrNull()
+                _gridNow.value = GridNow(latest, settings ?: _gridNow.value.settings, loading = false)
+            } catch (error: IOException) {
+                _gridNow.value = _gridNow.value.copy(loading = false)
             }
         }
     }

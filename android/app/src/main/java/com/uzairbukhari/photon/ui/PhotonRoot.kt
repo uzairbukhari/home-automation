@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -22,6 +23,8 @@ import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
@@ -72,6 +75,7 @@ private enum class Tab(val label: String, val icon: ImageVector) {
 // Bottom bar: the main pages, then More for the rest.
 private val mainTabs = listOf(Tab.Overview, Tab.Battery, Tab.Grid, Tab.Costs, Tab.More)
 private val moreTabs = listOf(Tab.Energy, Tab.Devices, Tab.Automations, Tab.Settings)
+private val railTabs = listOf(Tab.Overview, Tab.Battery, Tab.Grid, Tab.Costs, Tab.Energy, Tab.Devices, Tab.Automations, Tab.Settings)
 
 @Composable
 fun PhotonRoot(graph: Graph) {
@@ -99,6 +103,9 @@ private fun SignedInApp(graph: Graph) {
         if (Build.VERSION.SDK_INT >= 33 && !Notifications.canPost(context)) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
     val scenarios: ScenariosViewModel = viewModel(factory = ScenariosViewModel.factory(graph))
+    val devicesModel: DevicesViewModel = viewModel(factory = DevicesViewModel.factory(graph))
+    // Unfolded inner screen (Galaxy Z Fold): a side rail and two-pane Home instead of the bottom bar.
+    val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600
     var update by remember { mutableStateOf<VersionInfo?>(null) }
     LaunchedEffect(Unit) { update = UpdateChecker(graph.api).newer() }
     // Keeps the sign-in alive: the server renews the token when it is close to expiring.
@@ -109,7 +116,7 @@ private fun SignedInApp(graph: Graph) {
         // Each screen pads itself for the status bar; Scaffold doing it too left a double gap at the top.
         contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
         bottomBar = {
-            NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+            if (!wide) NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
                 mainTabs.forEach { entry ->
                     NavigationBarItem(
                         selected = tab == entry || (entry == Tab.More && tab in moreTabs),
@@ -124,7 +131,23 @@ private fun SignedInApp(graph: Graph) {
             }
         },
     ) { padding ->
-        Column(Modifier.padding(padding).fillMaxSize()) {
+        Row(Modifier.padding(padding).fillMaxSize()) {
+        if (wide) NavigationRail(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+            Spacer(Modifier.weight(1f))
+            railTabs.forEach { entry ->
+                NavigationRailItem(
+                    selected = tab == entry,
+                    onClick = {
+                        if (tab != entry) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.ContextClick)
+                        tab = entry
+                    },
+                    icon = { Icon(entry.icon, contentDescription = null) },
+                    label = { Text(entry.label, maxLines = 1) },
+                )
+            }
+            Spacer(Modifier.weight(1f))
+        }
+        Column(Modifier.weight(1f).fillMaxSize()) {
           update?.let { info ->
             Surface(color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth()) {
                 Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -135,13 +158,13 @@ private fun SignedInApp(graph: Graph) {
           }
           Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
           // Keeps screens readable when unfolded (Galaxy Z Fold inner display) instead of stretching edge to edge.
-          Box(Modifier.widthIn(max = 720.dp).fillMaxSize()) {
+          Box(Modifier.widthIn(max = if (wide) 1200.dp else 720.dp).fillMaxSize()) {
             screens.SaveableStateProvider(tab.name) {
             when (tab) {
                 Tab.More -> MoreScreen(moreTabs.map { MoreTile(it.label, it.icon) { tab = it } }, graph)
                 Tab.Overview -> {
                     val model: OverviewViewModel = viewModel(factory = OverviewViewModel.factory(graph))
-                    OverviewScreen(model, scenarios, onOpenAutomations = { tab = Tab.Automations }, onMessage = { message -> scope.launch { snackbar.showSnackbar(message) } })
+                    OverviewScreen(model, scenarios, devicesModel, wide, onOpenAutomations = { tab = Tab.Automations }, onMessage = { message -> scope.launch { snackbar.showSnackbar(message) } })
                 }
                 Tab.Energy, Tab.Battery, Tab.Grid, Tab.Costs -> {
                     val model: EnergyViewModel = viewModel(factory = EnergyViewModel.factory(graph))
@@ -156,7 +179,7 @@ private fun SignedInApp(graph: Graph) {
                     )
                 }
                 Tab.Devices -> {
-                    val model: DevicesViewModel = viewModel(factory = DevicesViewModel.factory(graph))
+                    val model = devicesModel
                     val tileDevice by graph.prefs.tileDevice.collectAsStateWithLifecycle()
                     DevicesScreen(model, tileDevice, onTile = { graph.prefs.setTileDevice(it) }) { message -> scope.launch { snackbar.showSnackbar(message) } }
                 }
@@ -172,6 +195,7 @@ private fun SignedInApp(graph: Graph) {
             }
           }
           }
+        }
         }
     }
 }
