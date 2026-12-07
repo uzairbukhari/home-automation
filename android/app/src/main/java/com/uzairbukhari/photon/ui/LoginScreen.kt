@@ -45,6 +45,16 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.io.IOException
 
+/** Turns connection errors into plain sentences; server answers such as "Wrong password." pass through. */
+internal fun friendlyLoginError(error: IOException): String = when {
+    error is com.uzairbukhari.photon.data.ApiException && error.status != 0 -> error.message ?: "The server did not accept the sign-in."
+    error is com.uzairbukhari.photon.data.ApiException -> error.message ?: "Check the server address."
+    error is java.net.UnknownHostException -> "Can't find that server. Check the address and your internet connection."
+    error is java.net.SocketTimeoutException -> "The server took too long to answer. Try again."
+    error is javax.net.ssl.SSLException -> "Couldn't make a secure connection to that address."
+    else -> "Couldn't reach the server. Check your internet connection."
+}
+
 data class LoginState(val busy: Boolean = false, val error: String? = null)
 
 class LoginViewModel(private val graph: Graph) : ViewModel() {
@@ -60,7 +70,7 @@ class LoginViewModel(private val graph: Graph) : ViewModel() {
                 graph.api.login(server, password)
                 LoginState()
             } catch (error: IOException) {
-                LoginState(error = error.message ?: "Could not reach the server.")
+                LoginState(error = friendlyLoginError(error))
             }
         }
     }
@@ -78,6 +88,7 @@ fun LoginScreen(model: LoginViewModel) {
     val state by model.state.collectAsStateWithLifecycle()
     var server by rememberSaveable { mutableStateOf(model.savedServer) }
     var password by rememberSaveable { mutableStateOf("") }
+    var showPassword by rememberSaveable { mutableStateOf(false) }
     val canSubmit = server.isNotBlank() && password.isNotEmpty() && !state.busy
 
     Column(
@@ -109,8 +120,12 @@ fun LoginScreen(model: LoginViewModel) {
             onValueChange = { password = it },
             label = { Text("Password") },
             singleLine = true,
-            visualTransformation = PasswordVisualTransformation(),
+            visualTransformation = if (showPassword) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { if (canSubmit) model.signIn(server, password) }),
+            trailingIcon = {
+                androidx.compose.material3.TextButton(onClick = { showPassword = !showPassword }) { Text(if (showPassword) "Hide" else "Show") }
+            },
             modifier = Modifier.fillMaxWidth(),
         )
         state.error?.let {

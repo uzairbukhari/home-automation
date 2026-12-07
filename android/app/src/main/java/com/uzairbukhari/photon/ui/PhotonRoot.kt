@@ -98,6 +98,8 @@ private fun SignedInApp(graph: Graph) {
     val scenarios: ScenariosViewModel = viewModel(factory = ScenariosViewModel.factory(graph))
     var update by remember { mutableStateOf<VersionInfo?>(null) }
     LaunchedEffect(Unit) { update = UpdateChecker(graph.api).newer() }
+    // Keeps the sign-in alive: the server renews the token when it is close to expiring.
+    LaunchedEffect(Unit) { runCatching { graph.api.renewSession() } }
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         containerColor = MaterialTheme.colorScheme.background,
@@ -151,7 +153,7 @@ private fun SignedInApp(graph: Graph) {
             when (tab) {
                 Tab.Overview -> {
                     val model: OverviewViewModel = viewModel(factory = OverviewViewModel.factory(graph))
-                    OverviewScreen(model, scenarios) { tab = Tab.Automations }
+                    OverviewScreen(model, scenarios, onOpenAutomations = { tab = Tab.Automations }, onMessage = { message -> scope.launch { snackbar.showSnackbar(message) } })
                 }
                 Tab.Energy, Tab.Battery, Tab.Grid, Tab.Costs -> {
                     val model: EnergyViewModel = viewModel(factory = EnergyViewModel.factory(graph))

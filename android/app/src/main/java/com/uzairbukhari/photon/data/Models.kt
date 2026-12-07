@@ -9,6 +9,15 @@ val AppJson = Json {
     isLenient = true
 }
 
+/** Decodes a server answer; a reply the app cannot read becomes an IOException so screens show an error instead of crashing. */
+inline fun <reified T> decodeOrIo(text: String): T = try {
+    AppJson.decodeFromString<T>(text)
+} catch (_: kotlinx.serialization.SerializationException) {
+    throw java.io.IOException("The server sent something the app couldn't read. Try again after the next update.")
+} catch (_: IllegalArgumentException) {
+    throw java.io.IOException("The server sent something the app couldn't read. Try again after the next update.")
+}
+
 @Serializable
 data class Reading(
     val metric: String,
@@ -78,6 +87,9 @@ data class AppSettings(
 
 @Serializable
 data class LoginResponse(val token: String)
+
+@Serializable
+data class SessionResponse(val token: String? = null)
 
 @Serializable
 data class ErrorResponse(val error: String? = null)

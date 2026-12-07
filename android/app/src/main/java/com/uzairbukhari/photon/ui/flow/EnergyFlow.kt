@@ -36,6 +36,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
@@ -127,7 +128,7 @@ private class Sprites(density: Density) {
  * routes ease between readings, and the battery crossfades when it flips between charging and discharging.
  */
 @Composable
-fun EnergyFlow(snapshot: EnergySnapshot, today: DayToday? = null, modifier: Modifier = Modifier) {
+fun EnergyFlow(snapshot: EnergySnapshot, today: DayToday? = null, lastReading: String? = null, modifier: Modifier = Modifier) {
     val light = MaterialTheme.colorScheme.background.luminance() > 0.5f
     val palette = remember(light) { scenePalette(light) }
     val density = LocalDensity.current
@@ -137,8 +138,8 @@ fun EnergyFlow(snapshot: EnergySnapshot, today: DayToday? = null, modifier: Modi
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
 
     val flows = remember(snapshot.solarW, snapshot.homeW, snapshot.batteryW) { allocateFlows(snapshot.solarW, snapshot.homeW, snapshot.batteryW) }
-    // The flow keeps moving on the last known readings, however old they are.
-    val live = true
+    // Old readings must not look live: the flow stops and the scene dims until fresh data arrives.
+    val live = snapshot.fresh
     val easing = spring<Float>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessVeryLow)
     val solarW = animateFloatAsState(if (live) flows.solarUsed else 0f, easing, label = "solar")
     val gridW = animateFloatAsState(if (live) flows.grid else 0f, easing, label = "grid")
@@ -186,7 +187,7 @@ fun EnergyFlow(snapshot: EnergySnapshot, today: DayToday? = null, modifier: Modi
             }
 
             val summary = remember(snapshot, flows) { describe(snapshot, flows) }
-            Canvas(Modifier.fillMaxSize().semantics { contentDescription = summary }) {
+            Canvas(Modifier.fillMaxSize().alpha(if (live) 1f else 0.45f).semantics { contentDescription = summary }) {
                 val clock = tick / 1e9f
                 drawScene(
                     iso, palette, art, conduits, sprites,
@@ -196,6 +197,20 @@ fun EnergyFlow(snapshot: EnergySnapshot, today: DayToday? = null, modifier: Modi
                 )
             }
 
+            if (!live) {
+                Surface(
+                    Modifier.align(Alignment.Center),
+                    shape = RoundedCornerShape(50),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    border = BorderStroke(1.dp, Hues.Warning),
+                ) {
+                    Text(
+                        if (lastReading != null) "Last reading $lastReading" else "No recent reading",
+                        Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                        style = MaterialTheme.typography.labelLarge, color = Hues.Warning,
+                    )
+                }
+            }
             val battery = snapshot.batteryW
             val batteryAccent = when {
                 !live || abs(battery) < 20f -> MaterialTheme.colorScheme.onSurfaceVariant

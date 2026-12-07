@@ -69,6 +69,12 @@ class ApiClient(private val session: Session) {
         session.signIn(base, token)
     }
 
+    /** Asks the server to confirm the sign-in; it hands back a fresh token when the saved one is within a week of expiring. */
+    suspend fun renewSession() {
+        val renewed = decodeOrIo<SessionResponse>(get("/api/mobile/session")).token
+        if (renewed != null) session.renewToken(renewed)
+    }
+
     /** A plain GET to an absolute URL without the token (redirects are followed), for public files such as GitHub release assets. */
     suspend fun getAbsolute(url: String): String = execute(Request.Builder().url(url).get().build(), authenticated = false)
 

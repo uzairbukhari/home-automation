@@ -47,4 +47,24 @@ object Notifications {
             .build()
         NotificationManagerCompat.from(context).notify(alert.id.toInt(), notification)
     }
+
+    /** Shown when the server no longer accepts the saved sign-in, so widgets and alerts do not just stop silently. */
+    @SuppressLint("MissingPermission")
+    fun showSignedOut(context: Context) {
+        if (!canPost(context)) return
+        val open = PendingIntent.getActivity(
+            context, 1, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val notification = NotificationCompat.Builder(context, CHANNEL)
+            .setSmallIcon(R.drawable.ic_stat_photon)
+            .setContentTitle("Photon signed you out")
+            .setContentText("Open the app and sign in again to bring back alerts and the widget.")
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
+        NotificationManagerCompat.from(context).notify(SIGNED_OUT_ID, notification)
+    }
+
+    private const val SIGNED_OUT_ID = 9001
 }

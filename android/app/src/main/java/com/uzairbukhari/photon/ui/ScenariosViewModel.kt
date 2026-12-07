@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.uzairbukhari.photon.Graph
+import com.uzairbukhari.photon.data.decodeOrIo
 import com.uzairbukhari.photon.data.AppJson
 import com.uzairbukhari.photon.data.FeedPage
 import com.uzairbukhari.photon.data.Scenario
@@ -44,7 +45,7 @@ class ScenariosViewModel(private val graph: Graph) : ViewModel() {
     fun load() {
         viewModelScope.launch {
             try {
-                val snap = AppJson.decodeFromString<ScenarioSnapshot>(graph.api.get("/api/scenarios"))
+                val snap = decodeOrIo<ScenarioSnapshot>(graph.api.get("/api/scenarios"))
                 update { it.copy(snapshot = snap, error = null) }
             } catch (error: IOException) {
                 update { it.copy(error = error.message ?: "Could not reach the server.") }
@@ -61,7 +62,7 @@ class ScenariosViewModel(private val graph: Graph) : ViewModel() {
                     if (current.routine) add("routine=1")
                     if (before != null) add("before=" + java.net.URLEncoder.encode(before, "UTF-8"))
                 }.joinToString("&")
-                val page = AppJson.decodeFromString<FeedPage>(graph.api.get("/api/activity" + if (query.isEmpty()) "" else "?$query"))
+                val page = decodeOrIo<FeedPage>(graph.api.get("/api/activity" + if (query.isEmpty()) "" else "?$query"))
                 update {
                     val old = it.feed
                     it.copy(feed = if (append && old != null) page.copy(items = old.items + page.items.filter { n -> old.items.none { o -> o.id == n.id } }) else page, error = null)
@@ -80,7 +81,7 @@ class ScenariosViewModel(private val graph: Graph) : ViewModel() {
             update { it.copy(busy = true, message = null) }
             try {
                 val raw = graph.api.send("POST", "/api/scenarios", body.toString())
-                val snap = AppJson.decodeFromString<ScenarioSnapshot>(raw)
+                val snap = decodeOrIo<ScenarioSnapshot>(raw)
                 update { it.copy(snapshot = snap, busy = false, message = after(raw)) }
             } catch (error: IOException) {
                 update { it.copy(busy = false, message = error.message ?: "Could not reach the server.") }

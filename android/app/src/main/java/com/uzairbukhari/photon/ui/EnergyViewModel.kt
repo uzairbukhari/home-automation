@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.uzairbukhari.photon.Graph
+import com.uzairbukhari.photon.data.decodeOrIo
 import com.uzairbukhari.photon.data.AppJson
 import com.uzairbukhari.photon.data.AppliancesReport
 import com.uzairbukhari.photon.data.BatteryStats
@@ -48,12 +49,12 @@ class EnergyViewModel(private val graph: Graph) : ViewModel() {
         }
     }
 
-    fun loadHistory(range: String) = load("history", _history, "/api/solar/history?range=$range") { AppJson.decodeFromString<HistoryResponse>(it) }
+    fun loadHistory(range: String) = load("history", _history, "/api/solar/history?range=$range") { decodeOrIo<HistoryResponse>(it) }
     fun loadReports(year: String? = null) =
-        load("reports", _reports, "/api/solar/reports" + (year?.let { "?year=$it" } ?: "")) { AppJson.decodeFromString<ReportsResponse>(it) }
-    fun loadBattery() = load("battery", _battery, "/api/solar/battery") { AppJson.decodeFromString<BatteryStats>(it) }
-    fun loadGrid(days: Int = 7) = load("grid", _grid, "/api/solar/grid?days=$days") { AppJson.decodeFromString<GridResponse>(it) }
-    fun loadAppliances(back: Int) = load("appliances", _appliances, "/api/reports?range=cycle&back=$back") { AppJson.decodeFromString<AppliancesReport>(it) }
+        load("reports", _reports, "/api/solar/reports" + (year?.let { "?year=$it" } ?: "")) { decodeOrIo<ReportsResponse>(it) }
+    fun loadBattery() = load("battery", _battery, "/api/solar/battery") { decodeOrIo<BatteryStats>(it) }
+    fun loadGrid(days: Int = 7) = load("grid", _grid, "/api/solar/grid?days=$days") { decodeOrIo<GridResponse>(it) }
+    fun loadAppliances(back: Int) = load("appliances", _appliances, "/api/reports?range=cycle&back=$back") { decodeOrIo<AppliancesReport>(it) }
 
     companion object {
         fun factory(graph: Graph) = object : ViewModelProvider.Factory {

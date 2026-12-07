@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.uzairbukhari.photon.Graph
+import com.uzairbukhari.photon.data.decodeOrIo
 import com.uzairbukhari.photon.data.AppJson
 import com.uzairbukhari.photon.data.CommandResult
 import com.uzairbukhari.photon.data.CommandStatus
@@ -71,11 +72,11 @@ class DevicesViewModel(private val graph: Graph) : ViewModel() {
                         old.copy(
                             loading = false,
                             refreshing = false,
-                            devices = AppJson.decodeFromString<DevicesResponse>(list.body).devices,
-                            favorites = favoritesBody?.let { f -> AppJson.decodeFromString<FavoritesResponse>(f.body).favorites.filter { it.kind == "device" }.map { it.itemId }.toSet() } ?: old.favorites,
-                            scenes = scenesBody?.let { AppJson.decodeFromString<ScenesResponse>(it.body).scenes } ?: old.scenes,
-                            groups = groupsBody?.let { AppJson.decodeFromString<GroupsResponse>(it.body).groups } ?: old.groups,
-                            rooms = roomsBody?.let { AppJson.decodeFromString<RoomsResponse>(it.body).rooms } ?: old.rooms,
+                            devices = decodeOrIo<DevicesResponse>(list.body).devices,
+                            favorites = favoritesBody?.let { f -> decodeOrIo<FavoritesResponse>(f.body).favorites.filter { it.kind == "device" }.map { it.itemId }.toSet() } ?: old.favorites,
+                            scenes = scenesBody?.let { decodeOrIo<ScenesResponse>(it.body).scenes } ?: old.scenes,
+                            groups = groupsBody?.let { decodeOrIo<GroupsResponse>(it.body).groups } ?: old.groups,
+                            rooms = roomsBody?.let { decodeOrIo<RoomsResponse>(it.body).rooms } ?: old.rooms,
                             offline = list.fromCache,
                             error = null,
                         )
@@ -110,7 +111,7 @@ class DevicesViewModel(private val graph: Graph) : ViewModel() {
             var note: String? = null
             try {
                 val body = buildJsonObject { put("code", code); put("value", value) }.toString()
-                val result = AppJson.decodeFromString<CommandResult>(graph.api.post("/api/devices/tuya/${device.id}/command", body))
+                val result = decodeOrIo<CommandResult>(graph.api.post("/api/devices/tuya/${device.id}/command", body))
                 var status = result.status
                 var tries = 0
                 // The device confirms asynchronously; wait a few seconds for it.
@@ -118,7 +119,7 @@ class DevicesViewModel(private val graph: Graph) : ViewModel() {
                     delay(2_000)
                     tries++
                     status = runCatching {
-                        AppJson.decodeFromString<CommandStatus>(graph.api.get("/api/commands/${result.commandId}")).status
+                        decodeOrIo<CommandStatus>(graph.api.get("/api/commands/${result.commandId}")).status
                     }.getOrDefault(status)
                 }
                 if (status == "failed" || status == "expired") note = "${device.title} did not accept the change."

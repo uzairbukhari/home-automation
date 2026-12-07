@@ -79,18 +79,22 @@ fun AutomationsScreen(model: AutomationsViewModel, scenarios: ScenariosViewModel
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Automations", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onBackground)
+                    Text("Rules", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onBackground)
+                    val smartOn = scState.snapshot?.scenarios?.count { it.enabled } ?: 0
                     Text(
-                        if (state.snapshot.paused) "All rules are paused" else "${state.snapshot.rules.count { it.rule.enabled }} of ${state.snapshot.rules.size} rules on",
+                        if (tab == 1 && state.snapshot.paused) "Device rules are paused" else if (tab == 1) "${state.snapshot.rules.count { it.rule.enabled }} of ${state.snapshot.rules.size} device rules on" else "$smartOn power rules on",
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (state.snapshot.paused) Hues.Warning else MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (tab == 1 && state.snapshot.paused) Hues.Warning else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Text("Pause all", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
-                Switch(checked = state.snapshot.paused, onCheckedChange = model::setPaused, enabled = !state.offline, modifier = Modifier.padding(horizontal = 8.dp))
+                // The pause switch only affects device rules, so it only appears on that tab.
+                if (tab == 1) {
+                    Text("Pause device rules", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
+                    Switch(checked = state.snapshot.paused, onCheckedChange = model::setPaused, enabled = !state.offline, modifier = Modifier.padding(horizontal = 8.dp))
+                }
             }
             TabRow(selectedTabIndex = tab, containerColor = MaterialTheme.colorScheme.background) {
-                listOf("Smart rules", "Device rules", "Activity").forEachIndexed { i, name -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(name) }) }
+                listOf("Power rules", "Device rules", "Activity").forEachIndexed { i, name -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(name) }) }
             }
             when {
                 state.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }

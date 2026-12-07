@@ -1,3 +1,4 @@
+import { clientIp } from '@/lib/client-ip';
 import { env } from '@/lib/env';
 import { loginLocked, recordLoginFailure } from '@/lib/login-throttle';
 import { SESSION_DAYS, signSession, verifyPassword } from '@/lib/session';
@@ -11,7 +12,7 @@ export async function POST(request: Request) {
   const { DASHBOARD_PASSWORD_HASH: hash, SESSION_SECRET: secret, DASHBOARD_OWNER_EMAIL: email, OWNER_USER_ID: userId } = env as unknown as Settings;
   if (!hash || !secret || !email || !userId) return Response.json({ error: 'Login is not configured.' }, { status: 503, headers });
 
-  const ip = request.headers.get('cf-connecting-ip') ?? 'unknown';
+  const ip = clientIp(request);
   if (await loginLocked(ip)) return Response.json({ error: 'Too many attempts. Try again in 15 minutes.' }, { status: 429, headers });
 
   let password = '';
