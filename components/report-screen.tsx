@@ -147,7 +147,7 @@ export function ReportScreen() {
             <strong>{rupees(bill.currentBill)}</strong>
             <small>
               {number(bill.gridKwh)} grid units
-              {bill.rate !== null ? ` · Rs ${bill.rate} per unit` : ''}
+              {bill.rate !== null ? ` · Rs ${bill.rate.toFixed(0)} per unit incl. taxes` : ''}
               {bill.current && bill.projectedBill !== null ? ` · on pace for ${rupees(bill.projectedBill)}` : ''}
             </small>
           </div>
@@ -157,7 +157,7 @@ export function ReportScreen() {
               <strong>{rupees(bill.billWithoutSolar)}</strong>
               <small>
                 without solar · {number((bill.gridKwh ?? 0) + (bill.solarKwh ?? 0))} units
-                {bill.rateWithoutSolar != null ? ` at Rs ${bill.rateWithoutSolar}` : ''}
+                {bill.rateWithoutSolar != null ? ` at Rs ${Number(bill.rateWithoutSolar).toFixed(0)}` : ''}
               </small>
             </div>
             <div>
