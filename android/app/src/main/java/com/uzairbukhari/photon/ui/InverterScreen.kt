@@ -80,8 +80,8 @@ fun InverterPage(model: InverterViewModel, onMessage: (String) -> Unit) {
         return
     }
 
-    if (!data.writesEnabled) Hint("Changing settings is switched off on the server, so this page is view only. Set INVERTER_WRITES_ENABLED=true in Vercel to switch it on.", Color(0xFFF5B544))
-    else if (!data.chargeLimitSet) Hint("The two charging-speed settings stay view only until you set your battery's maximum charge current (INVERTER_MAX_CHARGE_A) in Vercel.", Color(0xFFF5B544))
+    if (!data.writesEnabled) Hint("Changing inverter settings is turned off on the server, so this page is view only. It can be turned on in the server settings.", Color(0xFFF5B544))
+    else if (!data.chargeLimitSet) Hint("The two charging-speed settings stay view only until your battery's maximum charge current is set in the server settings.", Color(0xFFF5B544))
     state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     state.note?.let { Hint(it, MaterialTheme.colorScheme.primary) }
 

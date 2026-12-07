@@ -57,6 +57,8 @@ fun AutomationsScreen(model: AutomationsViewModel, scenarios: ScenariosViewModel
     val scState by scenarios.state.collectAsStateWithLifecycle()
     var scEditing by remember { mutableStateOf<com.uzairbukhari.photon.data.Scenario?>(null) }
     var scNew by remember { mutableStateOf(false) }
+    var confirmScenario by remember { mutableStateOf<com.uzairbukhari.photon.data.Scenario?>(null) }
+    var confirmRule by remember { mutableStateOf<AutomationRule?>(null) }
 
     LaunchedEffect(lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -118,9 +120,20 @@ fun AutomationsScreen(model: AutomationsViewModel, scenarios: ScenariosViewModel
             devices = state.devices,
             busy = scState.busy,
             onSave = { scenarios.save(it); scNew = false; scEditing = null },
-            onDelete = { existingScenario?.let { scenarios.delete(it.id) }; scEditing = null },
+            onDelete = { confirmScenario = existingScenario },
             onClose = { scNew = false; scEditing = null },
         )
+    }
+
+    confirmScenario?.let { target ->
+        ConfirmDialog("Delete \"${target.name}\"?", "This power rule will stop watching your home. You can create it again later.", "Delete",
+            onConfirm = { scenarios.delete(target.id); confirmScenario = null; scEditing = null },
+            onDismiss = { confirmScenario = null })
+    }
+    confirmRule?.let { target ->
+        ConfirmDialog("Delete \"${target.name}\"?", "This device rule will be removed.", "Delete",
+            onConfirm = { model.delete(target); confirmRule = null; editing = null; model.clearSimulation() },
+            onDismiss = { confirmRule = null })
     }
 
     if (creating || editing != null) {
@@ -132,7 +145,7 @@ fun AutomationsScreen(model: AutomationsViewModel, scenarios: ScenariosViewModel
             simulation = state.simulation,
             onSave = { model.save(it); creating = false; editing = null; model.clearSimulation() },
             onTest = model::simulate,
-            onDelete = { existing?.let(model::delete); editing = null; model.clearSimulation() },
+            onDelete = { confirmRule = existing },
             onClose = { creating = false; editing = null; model.clearSimulation() },
         )
     }

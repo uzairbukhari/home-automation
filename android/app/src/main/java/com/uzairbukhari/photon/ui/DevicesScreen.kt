@@ -85,6 +85,13 @@ fun DevicesScreen(model: DevicesViewModel, tileDevice: String?, onTile: (String)
             }
         }
     }
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    LaunchedEffect(state.confirmTick) {
+        if (state.confirmTick > 0) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Confirm)
+    }
+    LaunchedEffect(state.failTick) {
+        if (state.failTick > 0) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Reject)
+    }
     LaunchedEffect(state.message) {
         state.message?.let {
             onMessage(it)
@@ -154,6 +161,7 @@ fun DevicesScreen(model: DevicesViewModel, tileDevice: String?, onTile: (String)
                             device = device,
                             favorite = device.id in state.favorites,
                             busy = state.pending.any { it.startsWith(device.id + ":") },
+                            optimistic = state.optimistic,
                             offline = state.offline,
                             onOpen = { selectedId = device.id },
                             onFavorite = { model.toggleFavorite(device) },
@@ -185,13 +193,14 @@ private fun DeviceCard(
     device: Device,
     favorite: Boolean,
     busy: Boolean,
+    optimistic: Map<String, Boolean>,
     offline: Boolean,
     onOpen: () -> Unit,
     onFavorite: () -> Unit,
     onSwitch: (String, Boolean) -> Unit,
 ) {
     val main = device.mainSwitch
-    val isOn = main?.let { device.point(it.code)?.raw.asBoolean() }
+    val isOn = main?.let { optimistic[device.id + ":" + it.code] ?: device.point(it.code)?.raw.asBoolean() }
     Surface(
         Modifier.fillMaxWidth().clickable(onClick = onOpen),
         shape = RoundedCornerShape(18.dp),

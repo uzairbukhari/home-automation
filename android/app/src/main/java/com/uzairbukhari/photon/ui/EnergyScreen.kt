@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -32,6 +33,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -57,9 +59,22 @@ private fun clock(text: String, pattern: String): String = runCatching {
 
 enum class EnergySection(val title: String) { Solar("Solar"), Battery("Battery"), Grid("Grid"), Costs("Billing") }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EnergyScreen(model: EnergyViewModel, section: EnergySection = EnergySection.Solar) {
     var tab by rememberSaveable { mutableStateOf(0) }
+    val history by model.history.collectAsStateWithLifecycle()
+    val reports by model.reports.collectAsStateWithLifecycle()
+    val battery by model.battery.collectAsStateWithLifecycle()
+    val grid by model.grid.collectAsStateWithLifecycle()
+    val appliances by model.appliances.collectAsStateWithLifecycle()
+    // A section that already has data and is loading again is a refresh; show the pull spinner for it.
+    val refreshing = when (section) {
+        EnergySection.Solar -> (history.loading && history.data != null) || (reports.loading && reports.data != null)
+        EnergySection.Battery -> battery.loading && battery.data != null
+        EnergySection.Grid -> grid.loading && grid.data != null
+        EnergySection.Costs -> appliances.loading && appliances.data != null
+    }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Text(
             section.title,
@@ -68,16 +83,20 @@ fun EnergyScreen(model: EnergyViewModel, section: EnergySection = EnergySection.
             color = MaterialTheme.colorScheme.onBackground,
             modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 8.dp),
         )
+        androidx.compose.material3.pulltorefresh.PullToRefreshBox(isRefreshing = refreshing, onRefresh = { model.refresh(section) }, modifier = Modifier.fillMaxSize()) {
         when (section) {
             EnergySection.Solar -> {
+                Column(Modifier.fillMaxSize()) {
                 TabRow(selectedTabIndex = tab, containerColor = MaterialTheme.colorScheme.background) {
                     listOf("Power", "Totals").forEachIndexed { i, name -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(name) }) }
                 }
                 if (tab == 0) PowerTab(model) else TotalsTab(model)
+                }
             }
             EnergySection.Battery -> BatteryTab(model)
             EnergySection.Grid -> GridTab(model)
             EnergySection.Costs -> AppliancesTab(model)
+        }
         }
     }
 }
@@ -91,8 +110,10 @@ private fun ScrollColumn(content: @Composable () -> Unit) {
 private fun <T> Loading(section: Section<T>, content: @Composable (T) -> Unit) {
     when {
         section.data != null -> {
+            // Moving to another range or billing cycle keeps the old numbers visible, dimmed, with a progress bar.
+            if (section.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (section.offline) Note("Offline · showing the last saved copy.")
-            content(section.data)
+            Column(Modifier.alpha(if (section.loading) 0.5f else 1f), verticalArrangement = Arrangement.spacedBy(14.dp)) { content(section.data) }
         }
         section.loading -> Box(Modifier.fillMaxWidth().padding(48.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         section.error != null -> Text(section.error, color = MaterialTheme.colorScheme.error)

@@ -69,7 +69,7 @@ private enum class Tab(val label: String, val icon: ImageVector) {
 }
 
 // Bottom bar: the main pages, then More for the rest.
-private val mainTabs = listOf(Tab.Overview, Tab.Battery, Tab.Grid, Tab.Costs)
+private val mainTabs = listOf(Tab.Overview, Tab.Battery, Tab.Grid, Tab.Costs, Tab.More)
 private val moreTabs = listOf(Tab.Energy, Tab.Devices, Tab.Automations, Tab.Settings)
 
 @Composable
@@ -86,7 +86,9 @@ fun PhotonRoot(graph: Graph) {
 @Composable
 private fun SignedInApp(graph: Graph) {
     var tab by rememberSaveable { mutableStateOf(Tab.Overview) }
-    var moreOpen by remember { mutableStateOf(false) }
+    // Back from a More page returns to More, from anywhere else to Home, then leaves the app.
+    androidx.activity.compose.BackHandler(enabled = tab != Tab.Overview) { tab = if (tab in moreTabs) Tab.More else Tab.Overview }
+    val screens = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -109,7 +111,7 @@ private fun SignedInApp(graph: Graph) {
             NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
                 mainTabs.forEach { entry ->
                     NavigationBarItem(
-                        selected = tab == entry,
+                        selected = tab == entry || (entry == Tab.More && tab in moreTabs),
                         onClick = {
                             if (tab != entry) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.ContextClick)
                             tab = entry
@@ -118,23 +120,6 @@ private fun SignedInApp(graph: Graph) {
                         label = { Text(entry.label, maxLines = 1) },
                     )
                 }
-                NavigationBarItem(
-                    selected = tab in moreTabs,
-                    onClick = { moreOpen = true },
-                    icon = {
-                        Icon(Icons.Filled.MoreHoriz, contentDescription = null)
-                        DropdownMenu(expanded = moreOpen, onDismissRequest = { moreOpen = false }) {
-                            moreTabs.forEach { entry ->
-                                DropdownMenuItem(
-                                    text = { Text(entry.label) },
-                                    leadingIcon = { Icon(entry.icon, contentDescription = null) },
-                                    onClick = { tab = entry; moreOpen = false },
-                                )
-                            }
-                        }
-                    },
-                    label = { Text("More", maxLines = 1) },
-                )
             }
         },
     ) { padding ->
@@ -150,7 +135,9 @@ private fun SignedInApp(graph: Graph) {
           Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
           // Keeps screens readable when unfolded (Galaxy Z Fold inner display) instead of stretching edge to edge.
           Box(Modifier.widthIn(max = 720.dp).fillMaxSize()) {
+            screens.SaveableStateProvider(tab.name) {
             when (tab) {
+                Tab.More -> MoreScreen(moreTabs.map { MoreTile(it.label, it.icon) { tab = it } }, graph)
                 Tab.Overview -> {
                     val model: OverviewViewModel = viewModel(factory = OverviewViewModel.factory(graph))
                     OverviewScreen(model, scenarios, onOpenAutomations = { tab = Tab.Automations }, onMessage = { message -> scope.launch { snackbar.showSnackbar(message) } })
@@ -180,6 +167,7 @@ private fun SignedInApp(graph: Graph) {
                     val model: SettingsViewModel = viewModel(factory = SettingsViewModel.factory(graph))
                     SettingsScreen(graph, model) { message -> scope.launch { snackbar.showSnackbar(message) } }
                 }
+            }
             }
           }
           }

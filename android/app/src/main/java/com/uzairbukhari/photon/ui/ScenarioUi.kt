@@ -71,6 +71,17 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 private val TimeFormat: DateTimeFormatter = DateTimeFormatter.ofPattern("h:mm a").withZone(ZoneId.of("Asia/Karachi"))
+private val DayFormat: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE d MMM", java.util.Locale.US).withZone(ZoneId.of("Asia/Karachi"))
+
+/** "Today 3:40 PM", "Yesterday 9:05 AM" or "Sat 5 Dec 7:00 PM": the feed spans two days, so time alone is not enough. */
+internal fun dayTimeOf(iso: String?): String = runCatching {
+    val at = Instant.parse(iso)
+    val zone = ZoneId.of("Asia/Karachi")
+    val days = java.time.temporal.ChronoUnit.DAYS.between(at.atZone(zone).toLocalDate(), Instant.now().atZone(zone).toLocalDate())
+    val day = when (days) { 0L -> "Today"; 1L -> "Yesterday"; else -> DayFormat.format(at) }
+    "$day ${TimeFormat.format(at)}"
+}.getOrDefault("")
+
 private fun timeOf(iso: String?): String = runCatching { TimeFormat.format(Instant.parse(iso)) }.getOrDefault("")
 
 private fun statusColor(status: String): Color = when (status) {
@@ -119,6 +130,15 @@ fun ModeCard(model: ScenariosViewModel, onOpenAutomations: () -> Unit) {
                     val padding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp, vertical = 8.dp)
                     if (selected) Button(onClick = {}, modifier = modifier, contentPadding = padding) { Text(label, maxLines = 1, softWrap = false) }
                     else OutlinedButton(onClick = { model.setMode(id) }, modifier = modifier, enabled = !state.busy && data.writesEnabled, contentPadding = padding) { Text(label, maxLines = 1, softWrap = false) }
+                }
+            }
+            state.pendingMode?.let { pending ->
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Switching to ${if (pending == "auto") "Auto" else if (pending == "grid") "Grid first" else "Battery first"} in a moment…",
+                        Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    TextButton(onClick = model::undoMode) { Text("Undo") }
                 }
             }
             if (!data.writesEnabled) Text("Changing the inverter is switched off on the server.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -343,7 +363,7 @@ private fun FeedRow(item: FeedItem) {
                 Text(item.title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
                 if (item.detail.isNotBlank()) Text(item.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Text(timeOf(item.at), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(dayTimeOf(item.at), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

@@ -1,5 +1,7 @@
 package com.uzairbukhari.photon.ui
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -90,7 +92,9 @@ fun SettingsScreen(graph: Graph, model: SettingsViewModel, onMessage: (String) -
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp)) {
-            TextButton(onClick = { page = null }) { Text("‹ Back") }
+            androidx.compose.material3.IconButton(onClick = { page = null }) {
+                androidx.compose.material3.Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+            }
             Text(CATEGORIES.first { it.first == current }.second, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onBackground)
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -313,6 +317,9 @@ private fun StoragePage(state: SettingsState, model: SettingsViewModel) {
             }
         }
     }
+    var details by remember { mutableStateOf(false) }
+    OutlinedButton(onClick = { details = !details }) { Text(if (details) "Hide technical details" else "Show technical details") }
+    if (details) {
     if (data.requests.isNotEmpty()) {
         Text("Provider requests, last 24 hours", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onBackground)
         data.requests.forEach { Hint("${it.provider} · ${it.purpose}: ${it.requests} requests, ${it.failures} failed") }
@@ -320,6 +327,7 @@ private fun StoragePage(state: SettingsState, model: SettingsViewModel) {
     if (data.counts.isNotEmpty()) {
         Text("Stored records", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onBackground)
         data.counts.forEach { Hint("${it.table}: ${it.records}") }
+    }
     }
 }
 
@@ -355,13 +363,16 @@ private fun AccountPage(graph: Graph, onMessage: (String) -> Unit) {
         },
         modifier = Modifier.fillMaxWidth(),
     ) { Text(if (checking) "Checking…" else "Check for updates") }
-    OutlinedButton(
-        onClick = {
-            Scheduler.stop(context)
-            graph.repository.clearAll()
-            graph.session.signOut()
-        },
-        modifier = Modifier.fillMaxWidth(),
-    ) { Text("Sign out") }
+    var confirmSignOut by remember { mutableStateOf(false) }
+    OutlinedButton(onClick = { confirmSignOut = true }, modifier = Modifier.fillMaxWidth()) { Text("Sign out") }
+    if (confirmSignOut) {
+        ConfirmDialog("Sign out?", "The readings saved on this phone will be cleared, and widgets and alerts stop until you sign in again.", "Sign out",
+            onConfirm = {
+                Scheduler.stop(context)
+                graph.repository.clearAll()
+                graph.session.signOut()
+            },
+            onDismiss = { confirmSignOut = false })
+    }
     Hint("Signing out also clears the readings saved on this phone.")
 }
