@@ -226,6 +226,18 @@ private fun TotalsTab(model: EnergyViewModel) {
 
 private fun num(value: Double?, digits: Int = 1): String = if (value == null) "—" else "%,.${digits}f".format(Locale.US, value)
 
+private fun monthLabel(ym: String): String {
+    val m = ym.takeLast(2).toIntOrNull() ?: return ym
+    return listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec").getOrElse(m - 1) { ym }
+}
+
+private fun endsLabel(ym: String?): String? {
+    if (ym == null || ym.length < 7) return null
+    val m = ym.takeLast(2).toIntOrNull() ?: return null
+    val names = listOf("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December")
+    return "${names.getOrElse(m - 1) { return null }} ${ym.take(4)}"
+}
+
 @Composable
 private fun BatteryTab(model: EnergyViewModel) {
     val state by model.battery.collectAsStateWithLifecycle()
@@ -234,54 +246,79 @@ private fun BatteryTab(model: EnergyViewModel) {
         Loading(state) { stats ->
             val warranty = stats.warrantyCycles
             val used = stats.warrantyUsedPct
+            val cap = stats.capacity
+            val day = stats.typicalDay
+            val good = cap.status == "steady" || cap.status == "learning"
             Card {
-                Text("Equivalent cycles", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                Text(if (good) "Your battery is in good shape" else "Your battery is wearing a little", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                if (stats.cycles != null) Note(
+                    "${num(used, 0)}% of its warranty used" + when (cap.status) {
+                        "learning" -> ". Still learning how much it holds."
+                        "steady" -> ", and it still holds about as much as when new."
+                        else -> "."
+                    },
+                )
+            }
+            Card {
+                Text("Warranty used", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
                 Row(verticalAlignment = Alignment.Bottom) {
-                    Text(num(stats.cycles, 1), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold, color = Hues.Battery)
-                    Text("  of ${"%,d".format(Locale.US, warranty)}", Modifier.padding(bottom = 4.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(num(stats.cycles, 0), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold, color = Hues.Battery)
+                    Text("  of ${"%,d".format(Locale.US, warranty)} cycles", Modifier.padding(bottom = 4.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Surface(Modifier.fillMaxWidth().height(6.dp), shape = RoundedCornerShape(3.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
                     Box(Modifier.fillMaxWidth(((used ?: 0.0) / 100).toFloat().coerceIn(0.015f, 1f)).height(6.dp)) {
                         Surface(Modifier.fillMaxSize(), shape = RoundedCornerShape(3.dp), color = Hues.Battery) {}
                     }
                 }
-                Note(if (stats.cycles == null) "Waiting for recorded battery readings." else "${num(stats.cyclesRemaining, 0)} cycles left in your warranty · ${num(used, 2)}% used")
-            }
-            Card {
-                Text("Estimated health", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
-                Text(stats.health?.let { num(it.pct, 0) + "%" } ?: "—", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold, color = Hues.Battery)
+                val ends = endsLabel(stats.warrantyEnds)
                 Note(
-                    stats.health?.let { "About ${num(it.estimatedCapacityKwh, 1)} of ${num(stats.capacityKwh, 1)} kWh usable, from ${it.samples} deep-cycle days." }
-                        ?: "Needs 3 days with a 20%+ swing in charge (${stats.healthDays} so far).",
+                    if (stats.cycles == null) "Waiting for recorded battery readings."
+                    else (if (ends != null) "At about ${num(stats.cyclesPerDay, 1)} cycles a day, they last until around $ends. " else "") +
+                        "One cycle means ${num(stats.capacityKwh, 1)} kWh taken out, a full battery's worth.",
                 )
             }
             Card {
-                Text("Projected battery life", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
-                val years = stats.yearsRemaining
-                Text(
-                    if (years == null) "—" else (if (years > 30) "30+" else num(years, 1)) + " years",
-                    style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold, color = Hues.Battery,
+                Text("How much it holds", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                Text(cap.headline, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold, color = Hues.Battery)
+                val vs = cap.vsFirstPct?.let { Math.round(it).toInt() }
+                Note(
+                    if (cap.estimatedKwh == null) "Needs a few evenings when the battery only powers the house (${cap.samples} so far)."
+                    else "About ${num(cap.estimatedKwh, 1)} kWh" + when {
+                        vs == null -> ""
+                        vs == 0 -> ", the same as in the first month"
+                        else -> ", ${kotlin.math.abs(vs)}% ${if (vs < 0) "less" else "more"} than in ${monthLabel(cap.months.first().month)}"
+                    } + ". Measured on ${cap.samples} evenings with no charging.",
                 )
-                Note(if (stats.cyclesPerDay == null) "Needs recent usage to project." else "At your recent pace of ${num(stats.cyclesPerDay, 2)} cycles a day.")
+                if (cap.months.size > 1) BarChart(cap.months.map { monthLabel(it.month) }, listOf(ChartSeries("kWh", Hues.Battery, cap.months.map { it.kwh })), "kWh it holds")
             }
             Card {
-                BatteryRow("Lifetime throughput", num(stats.throughputKwh, 1) + " kWh")
-                BatteryRow("Cycles, last 30 days", num(stats.cyclesLast30, 1))
-                BatteryRow("Average depth of discharge", stats.avgDepthPct?.let { num(it, 0) + "%" } ?: "—")
-                BatteryRow("Deepest day", stats.deepestPct?.let { num(it, 0) + "%" } ?: "—")
+                Text("A typical day", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                BatteryRow("Charges up to", day.chargesUpToPct?.let { num(it, 0) + "%" } ?: "—")
+                BatteryRow("Drops to about", day.dropsToPct?.let { num(it, 0) + "%" } ?: "—")
+                BatteryRow("Reached full", if (day.days == 0) "—" else "${day.fullDays} of ${day.days} days")
+                BatteryRow("Hit your reserve", if (day.days == 0) "—" else "${day.reserveDays} days")
             }
             if (stats.daily.isNotEmpty()) Card {
-                Text("Cycles per day · last ${stats.daily.size} days", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
-                BarChart(stats.daily.map { it.date.takeLast(5) }, listOf(ChartSeries("Cycles", Hues.Battery, stats.daily.map { it.cycles })), "cycles per day")
+                Text("Used from the battery each day", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                Note("Last ${stats.daily.size} days" + (day.avgUsedKwh?.let { " · about ${num(it, 1)} kWh a day" } ?: ""))
+                BarChart(stats.daily.map { it.date.takeLast(5) }, listOf(ChartSeries("Used", Hues.Battery, stats.daily.map { it.dischargedKwh })), "kWh per day")
+            }
+            Card {
+                Text(if (stats.since != null) "Since ${stats.since}" else "Lifetime", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                BatteryRow("Put into the battery", num(stats.chargedKwh, 0) + " kWh")
+                BatteryRow("Taken out of the battery", num(stats.dischargedKwh, 0) + " kWh")
+                BatteryRow("Days tracked", "${stats.trackedDays}")
             }
             Note(batteryFootnote(stats))
         }
     }
 }
 
-private fun batteryFootnote(stats: BatteryStats): String =
-    (if (stats.since != null) "Tracking since ${stats.since}, ${stats.trackedDays} days. " else "") +
-        "A cycle is ${num(stats.capacityKwh, 1)} kWh discharged. Health is an estimate from energy per percent of charge, assuming 97% one-way efficiency; your battery does not report state of health."
+private fun batteryFootnote(stats: BatteryStats): String {
+    val low = stats.chargedKwh != null && stats.dischargedKwh != null && stats.dischargedKwh > stats.chargedKwh * 1.05
+    return (if (low) "The inverter counts less energy going in than coming out, so the charging figure is probably low. " else "") +
+        "Your battery does not report its own health, so the app works it out from the inverter's readings. Treat it as a guide."
+}
 
 @Composable
 private fun BatteryRow(label: String, value: String) {

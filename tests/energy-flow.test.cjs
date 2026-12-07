@@ -41,3 +41,15 @@ test('battery statistics ignore days before the battery was installed',()=>{
  const stats=batteryStats([day('2026-07-30',500),day('2026-08-07',500),day('2026-08-08',5.2),day('2026-08-09',5.2)],5.2,'2026-08-08');
  assert.equal(stats.trackedDays,2);assert.equal(stats.since,'2026-08-08');assert.ok(Math.abs(stats.cycles-2)<1e-9);
 });
+test('battery capacity uses discharge-only days, is never capped, and says learning when unsure',()=>{
+ const {batteryCapacity,batteryStats}=require('../lib/battery-stats.ts');
+ const day=(i,c,d,s,e)=>({date:'2026-10-'+String(i).padStart(2,'0'),coveredHours:23,partial:false,chargedKwh:c,dischargedKwh:d,homeKwh:5,directSolarKwh:2,inverterGridKwh:1,socMin:Math.min(s,e),socMax:Math.max(s,e),socStart:s,socEnd:e,peakSolarW:1500,meterGridKwh:1.2});
+ const good=[1,2,3,4].map(i=>day(i,0.1,3.1,90,30)); // 3.1 kWh over a 60-point fall = 5.17 kWh
+ const cap=batteryCapacity(good,5.2);
+ assert.equal(cap.status,'steady'); assert.equal(cap.samples,4); assert.ok(Math.abs(cap.estimatedKwh-5.17)<0.05);
+ assert.equal(batteryCapacity(good.slice(0,2),5.2).status,'learning');
+ assert.equal(batteryCapacity([1,2,3,4].map(i=>day(i,4,3,90,30)),5.2).status,'learning'); // charging days are skipped
+ assert.equal(batteryCapacity([1,2,3,4].map(i=>day(i,0.1,2.5,90,30)),5.2).status,'wearing'); // 4.2 kWh vs 5.2 rated
+ const stats=batteryStats([day(1,4,3,40,95),day(2,4,3,35,100)],5.2,'2026-08-08',39);
+ assert.equal(stats.typicalDay.fullDays,1); assert.equal(stats.typicalDay.reserveDays,1); assert.ok(stats.warrantyEnds);
+});
