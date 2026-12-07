@@ -66,6 +66,7 @@ private enum class Tab(val label: String, val icon: ImageVector) {
     Devices("Devices", Icons.Filled.Devices),
     Automations("Rules", Icons.Filled.Tune),
     Settings("Settings", Icons.Filled.Settings),
+    More("More", Icons.Filled.MoreHoriz),
 }
 
 // Bottom bar: the main pages, then More for the rest.
