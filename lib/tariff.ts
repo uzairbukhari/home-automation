@@ -7,8 +7,8 @@ export function fixedCharge(units:number,sanctionedKw:number|null){return sancti
 /** The owner's real protected-consumer bill (read from the Oct and Nov 2026 IESCO bills, 2026-12-07): sanctioned load 2 kW, fixed Rs 200/kW, net unit rate after subsidy (about 11.5 up to 100 units, about 13.5 for 101-200, from Sep), about 19% tax on the net charge, and an FPA of about Rs 2.37/unit that IESCO bills a month later (approximated here on this cycle's units). */
 export const protectedTariff={sanctionedKw:2,fixedPerKw:200,slabs:[{max:100,rate:11.5},{max:200,rate:13.5},{max:Infinity,rate:20}],taxRate:.19,fpaPerKwh:2.37};
 export function protectedBill(units:number){const u=Math.max(0,units),slab=protectedTariff.slabs.find(s=>u<=s.max)!,net=protectedTariff.fixedPerKw*protectedTariff.sanctionedKw+u*slab.rate;return net*(1+protectedTariff.taxRate)+u*protectedTariff.fpaPerKwh;}
-/** Bill without solar: the owner's all-in table for the total units, plus the fixed charge for the sanctioned load. */
-export function unprotectedBill(units:number){const u=Math.max(0,units);return u*estimatedRate(u)+fixedCharge(u,protectedTariff.sanctionedKw);}
+/** Bill without solar, as an unprotected domestic consumer: the cycle's total units fall in an unprotected slab whose energy rate and fixed charge (per kW of sanctioned load) apply to every unit, plus the same tax and FPA as the real bill. */
+export function unprotectedBill(units:number){const u=Math.max(0,units),slab=iescoTariff.slabs.find(s=>u<=s.max)!,net=slab.fixedPerKw*protectedTariff.sanctionedKw+u*slab.rate;return net*(1+protectedTariff.taxRate)+u*protectedTariff.fpaPerKwh;}
 export const taxSources={gst:'https://download1.fbr.gov.pk/Docs/20267171373418951SalesTaxAct1990updatedupto30.06.2026.pdf',income:'https://download1.fbr.gov.pk/Docs/2026724177725705IncomeTaxOrdinanace2001.pdf',duty:'https://www.power.gov.pk/Detail/YThmNWQ5OGQtZGY5NC00NDk0LTgzN2MtZThhZTEzMTY5NTg2',fc:'https://iesco.com.pk/bill-calculator'};
 export type TaxStatus='unknown'|'filer'|'non-filer';
 export type PeriodAdjustment={fpaPerKwh:number|null;qtaPerKwh:number|null;fcPerKwh:number|null};
