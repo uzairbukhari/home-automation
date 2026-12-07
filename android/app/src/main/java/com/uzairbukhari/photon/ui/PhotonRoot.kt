@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -22,6 +23,8 @@ import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
@@ -72,6 +75,7 @@ private enum class Tab(val label: String, val icon: ImageVector) {
 // Bottom bar: the main pages, then More for the rest.
 private val mainTabs = listOf(Tab.Overview, Tab.Battery, Tab.Grid, Tab.Costs, Tab.More)
 private val moreTabs = listOf(Tab.Energy, Tab.Devices, Tab.Automations, Tab.Settings)
+private val railTabs = listOf(Tab.Overview, Tab.Battery, Tab.Grid, Tab.Costs, Tab.Energy, Tab.Devices, Tab.Automations, Tab.Settings)
 
 @Composable
 fun PhotonRoot(graph: Graph) {
@@ -125,6 +129,23 @@ private fun SignedInApp(graph: Graph) {
                     )
                 }
             }
+        },
+    ) { padding ->
+        Row(Modifier.padding(padding).fillMaxSize()) {
+        if (wide) NavigationRail(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+            Spacer(Modifier.weight(1f))
+            railTabs.forEach { entry ->
+                NavigationRailItem(
+                    selected = tab == entry,
+                    onClick = {
+                        if (tab != entry) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.ContextClick)
+                        tab = entry
+                    },
+                    icon = { Icon(entry.icon, contentDescription = null) },
+                    label = { Text(entry.label, maxLines = 1) },
+                )
+            }
+            Spacer(Modifier.weight(1f))
         }
         Column(Modifier.weight(1f).fillMaxSize()) {
           update?.let { info ->
@@ -137,7 +158,7 @@ private fun SignedInApp(graph: Graph) {
           }
           Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
           // Keeps screens readable when unfolded (Galaxy Z Fold inner display) instead of stretching edge to edge.
-          Box(Modifier.widthIn(max = 720.dp).fillMaxSize()) {
+          Box(Modifier.widthIn(max = if (wide) 1200.dp else 720.dp).fillMaxSize()) {
             screens.SaveableStateProvider(tab.name) {
             when (tab) {
                 Tab.More -> MoreScreen(moreTabs.map { MoreTile(it.label, it.icon) { tab = it } }, graph)
