@@ -58,6 +58,7 @@ fun AutomationsScreen(model: AutomationsViewModel, scenarios: ScenariosViewModel
     var scEditing by remember { mutableStateOf<com.uzairbukhari.photon.data.Scenario?>(null) }
     var scNew by remember { mutableStateOf(false) }
     var confirmScenario by remember { mutableStateOf<com.uzairbukhari.photon.data.Scenario?>(null) }
+    var chooseKind by remember { mutableStateOf(false) }
     var confirmRule by remember { mutableStateOf<AutomationRule?>(null) }
 
     LaunchedEffect(lifecycle) {
@@ -84,32 +85,41 @@ fun AutomationsScreen(model: AutomationsViewModel, scenarios: ScenariosViewModel
                     Text("Rules", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onBackground)
                     val smartOn = scState.snapshot?.scenarios?.count { it.enabled } ?: 0
                     Text(
-                        if (tab == 1 && state.snapshot.paused) "Device rules are paused" else if (tab == 1) "${state.snapshot.rules.count { it.rule.enabled }} of ${state.snapshot.rules.size} device rules on" else "$smartOn power rules on",
+                        if (tab == 0 && state.snapshot.paused) "Device rules are paused" else if (tab == 0) "$smartOn power rules and ${state.snapshot.rules.count { it.rule.enabled }} device rules on" else "What the rules did",
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (tab == 1 && state.snapshot.paused) Hues.Warning else MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (tab == 0 && state.snapshot.paused) Hues.Warning else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 // The pause switch only affects device rules, so it only appears on that tab.
-                if (tab == 1) {
+                if (tab == 0) {
                     Text("Pause device rules", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
                     Switch(checked = state.snapshot.paused, onCheckedChange = model::setPaused, enabled = !state.offline, modifier = Modifier.padding(horizontal = 8.dp))
                 }
             }
             TabRow(selectedTabIndex = tab, containerColor = MaterialTheme.colorScheme.background) {
-                listOf("Power rules", "Device rules", "Activity").forEachIndexed { i, name -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(name) }) }
+                listOf("Rules", "Activity").forEachIndexed { i, name -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(name) }) }
             }
             when {
                 state.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-                tab == 0 -> SmartRulesList(scenarios, state.devices, onEdit = { scEditing = it }, modifier = Modifier.fillMaxSize())
-                tab == 1 -> RulesList(state, model, onEdit = { editing = it })
+                tab == 0 -> AllRulesList(state, model, scState, scenarios, onEditPower = { scEditing = it }, onEditDevice = { editing = it })
                 else -> ActivityFeedList(scenarios, Modifier.fillMaxSize())
             }
         }
-        if (!state.offline && tab != 2) {
-            FloatingActionButton(onClick = { if (tab == 0) scNew = true else creating = true }, modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp)) {
+        if (!state.offline && tab == 0) {
+            FloatingActionButton(onClick = { chooseKind = true }, modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp)) {
                 Icon(Icons.Filled.Add, contentDescription = "New automation")
             }
         }
+    }
+
+    if (chooseKind) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { chooseKind = false },
+            title = { Text("New rule") },
+            text = { Text("A power rule watches the battery, solar or grid and can change the power source. A device rule switches a device on or off.") },
+            confirmButton = { TextButton(onClick = { chooseKind = false; scNew = true }) { Text("Power rule") } },
+            dismissButton = { TextButton(onClick = { chooseKind = false; creating = true }) { Text("Device rule") } },
+        )
     }
 
     if (scNew || scEditing != null) {
@@ -152,13 +162,19 @@ fun AutomationsScreen(model: AutomationsViewModel, scenarios: ScenariosViewModel
 }
 
 @Composable
-private fun RulesList(state: AutomationsState, model: AutomationsViewModel, onEdit: (AutomationRule) -> Unit) {
+private fun AllRulesList(
+    state: AutomationsState, model: AutomationsViewModel, scState: ScenariosState, scenarios: ScenariosViewModel,
+    onEditPower: (com.uzairbukhari.photon.data.Scenario) -> Unit, onEditDevice: (AutomationRule) -> Unit,
+) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp, 12.dp, 16.dp, 96.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item { Text("Power rules", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        smartRuleItems(scState, scenarios, state.devices, onEditPower)
+        item { Text(if (state.snapshot.paused) "Device rules (paused)" else "Device rules", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp)) }
         if (state.error != null && state.snapshot.rules.isEmpty()) item { Text(state.error, color = MaterialTheme.colorScheme.error) }
         if (state.snapshot.rules.isEmpty() && state.error == null) item {
-            Text("No automations yet. Tap + to create one, for example turn off a heater when the battery gets low.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("No device rules yet. For example, turn off a heater when the battery gets low.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        items(state.snapshot.rules, key = { it.rule.id }) { entry -> RuleCard(entry, model, enabled = !state.offline, onEdit) }
+        items(state.snapshot.rules, key = { "d-" + it.rule.id }) { entry -> RuleCard(entry, model, enabled = !state.offline, onEditDevice) }
     }
 }
 
