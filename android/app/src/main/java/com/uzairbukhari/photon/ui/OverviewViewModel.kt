@@ -31,6 +31,7 @@ data class OverviewState(
     val offline: Boolean = false,
     val error: String? = null,
     val notice: String? = null,
+    val heatmap: List<HeatDay> = emptyList(),
 )
 
 class OverviewViewModel(private val graph: Graph) : ViewModel() {
@@ -38,6 +39,7 @@ class OverviewViewModel(private val graph: Graph) : ViewModel() {
     val state: StateFlow<OverviewState> = _state.asStateFlow()
 
     private var loadJob: Job? = null
+    private var heatLoadedAt = 0L
 
     /**
      * Reads the saved server copy; [pull] shows the pull-to-refresh spinner.
@@ -56,10 +58,17 @@ class OverviewViewModel(private val graph: Graph) : ViewModel() {
                     val latest = async { repo.read("/api/solar/latest?summary=1") }
                     val providers = async { runCatching { repo.read("/api/connection-status") }.getOrNull() }
                     val settings = async { runCatching { repo.read("/api/settings") }.getOrNull() }
+                    // The typical day behind the Tonight card changes slowly: reload it at most every 30 minutes.
+                    val heat = async {
+                        if (state.value.heatmap.isNotEmpty() && System.currentTimeMillis() - heatLoadedAt < 30 * 60_000L) null
+                        else runCatching { repo.read("/api/solar/heatmap?days=30") }.getOrNull()
+                    }
                     val solar = latest.await()
                     val decoded = decodeOrIo<SolarLatest>(solar.body)
                     val providerList = providers.await()?.let { decodeOrIo<ProvidersResponse>(it.body).providers }
                     val appSettings = settings.await()?.let { decodeOrIo<AppSettings>(it.body) }
+                    val heatDays = heat.await()?.let { runCatching { decodeOrIo<HeatmapResponse>(it.body).days }.getOrNull() }
+                    if (heatDays != null) heatLoadedAt = System.currentTimeMillis()
                     _state.update { old ->
                         old.copy(
                             loading = false,
@@ -67,6 +76,7 @@ class OverviewViewModel(private val graph: Graph) : ViewModel() {
                             latest = decoded,
                             providers = providerList ?: old.providers,
                             settings = appSettings ?: old.settings,
+                            heatmap = heatDays ?: old.heatmap,
                             savedAtMillis = solar.savedAtMillis,
                             offline = solar.fromCache,
                             error = null,
