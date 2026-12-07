@@ -1,6 +1,6 @@
 'use client';
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { BatteryCharging, HeartPulse, Hourglass, Repeat2 } from 'lucide-react';
+import { Bar, BarChart, CartesianGrid, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { BatteryCharging, CircleCheck, Hourglass, Repeat2 } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { useJson } from '@/lib/client-data';
 import type { BatteryStats } from '@/lib/day-stats';
@@ -13,33 +13,53 @@ function Tile({ icon: Icon, label, value, unit, note, children }: { icon: typeof
   return <div className="health-tile"><div className="health-tile-top"><Icon aria-hidden="true" /><span>{label}</span></div><strong>{value}{unit && <small> {unit}</small>}</strong>{children}<p>{note}</p></div>;
 }
 
-export function BatteryHealth({ report, rangeLabel, capacity, reserve }: { report?: EnergyReport; rangeLabel: string; capacity: number; reserve: number }) {
+const monthName = (ym: string) => new Date(`${ym}-01T00:00:00Z`).toLocaleString('en', { month: 'short', timeZone: 'UTC' });
+const endText = (ym: string | null | undefined) => (ym ? new Date(`${ym}-01T00:00:00Z`).toLocaleString('en', { month: 'long', year: 'numeric', timeZone: 'UTC' }) : null);
+
+/** Plain-words battery health: warranty, capacity, a typical day, daily use and lifetime totals. */
+export function BatteryHealth({ capacity }: { capacity: number }) {
   const { data: stats = null, error } = useJson<BatteryStats & { error?: string }>('/api/solar/battery', 'Battery statistics are unavailable');
-  const health = stats?.health, used = stats?.warrantyUsedPct ?? null;
+  const used = stats?.warrantyUsedPct ?? null, cap = stats?.capacity, day = stats?.typicalDay;
+  const good = !cap || cap.status === 'steady' || cap.status === 'learning';
+  const ends = endText(stats?.warrantyEnds);
+  const avg = day?.avgUsedKwh ?? null;
+  const vs = cap?.vsFirstPct == null ? null : Math.round(cap.vsFirstPct);
+  const gap = stats?.chargedKwh != null && stats?.dischargedKwh != null && stats.dischargedKwh > stats.chargedKwh * 1.05;
   return (
     <Card className="system-report-card battery-health-card">
-      <div className="report-card-heading"><div><span className="eyebrow">Battery health</span><h3>Cycles, wear and condition</h3></div><BatteryCharging /></div>
+      <div className="report-card-heading"><div><span className="eyebrow">Battery health</span><h3>{good ? 'Your battery is in good shape' : 'Your battery is wearing a little'}</h3></div><BatteryCharging /></div>
       {error && <p className="report-error" role="status">{error}</p>}
+      {stats?.cycles != null && <p className="report-footnote" style={{ marginTop: 0 }}>{num(used, 0)}% of its warranty used{cap?.status === 'learning' ? '. Still learning how much it holds.' : cap?.status === 'steady' ? ', and it still holds about as much as when new.' : '.'}</p>}
       <div className="health-tiles">
-        <Tile icon={Repeat2} label="Equivalent cycles" value={num(stats?.cycles, 1)} unit={`of ${(stats?.warrantyCycles ?? 3000).toLocaleString('en')}`} note={stats?.cycles == null ? 'Waiting for recorded battery readings.' : `${num(stats.cyclesRemaining, 0)} cycles left in your warranty · ${num(used, 2)}% used`}>
-          <div className="warranty-meter" role="img" aria-label={`${num(used, 2)} percent of the cycle warranty used`}><span style={{ width: `${Math.max(1.5, Math.min(100, used ?? 0))}%` }} /></div>
+        <Tile icon={Repeat2} label="Warranty used" value={num(stats?.cycles, 0)} unit={`of ${(stats?.warrantyCycles ?? 3000).toLocaleString('en')} cycles`} note={stats?.cycles == null ? 'Waiting for recorded battery readings.' : `${ends ? `At about ${num(stats.cyclesPerDay, 1)} cycles a day, they last until around ${ends}. ` : ''}One cycle means ${num(capacity, 1)} kWh taken out, a full battery's worth.`}>
+          <div className="warranty-meter" role="img" aria-label={`${num(used, 1)} percent of the cycle warranty used`}><span style={{ width: `${Math.max(1.5, Math.min(100, used ?? 0))}%` }} /></div>
         </Tile>
-        <Tile icon={HeartPulse} label="Estimated health" value={health ? num(health.pct, 0) : '—'} unit={health ? '%' : undefined} note={health ? `About ${num(health.estimatedCapacityKwh, 1)} of ${num(capacity, 1)} kWh usable, from ${health.samples} deep-cycle days.` : `Needs 3 days with a 20%+ swing in charge (${stats?.healthDays ?? 0} so far).`} />
-        <Tile icon={Hourglass} label="Projected battery life" value={stats?.yearsRemaining == null ? '—' : stats.yearsRemaining > 30 ? '30+' : num(stats.yearsRemaining, 1)} unit="years" note={stats?.cyclesPerDay == null ? 'Needs recent usage to project.' : `At your recent pace of ${num(stats.cyclesPerDay, 2)} cycles a day.`} />
+        <Tile icon={CircleCheck} label="How much it holds" value={cap?.headline ?? '—'} note={cap?.estimatedKwh == null ? `Needs a few evenings when the battery only powers the house (${cap?.samples ?? 0} so far).` : `About ${num(cap.estimatedKwh, 1)} kWh${vs == null ? '' : vs === 0 ? ', the same as in the first month' : `, ${Math.abs(vs)}% ${vs < 0 ? 'less' : 'more'} than in ${monthName(cap.months[0].month)}`}. Measured on ${cap.samples} evenings with no charging.`} />
+        <Tile icon={Hourglass} label="A typical day" value={day?.chargesUpToPct == null ? '—' : `${num(day.chargesUpToPct, 0)}% → ${num(day.dropsToPct, 0)}%`} note={!day?.days ? 'Needs a few days of readings.' : `Reached full on ${day.fullDays} of the last ${day.days} days. Hit your reserve on ${day.reserveDays}.`} />
       </div>
+      {Boolean(stats?.daily.length) && <div className="health-chart"><span>Used from the battery each day · last {stats!.daily.length} days{avg != null ? ` · about ${num(avg, 1)} kWh a day` : ''}</span>
+        <div className="health-chart-body"><ResponsiveContainer width="100%" height="100%"><BarChart data={stats!.daily} margin={{ left: 0, right: 8, top: 8 }}><CartesianGrid vertical={false} stroke="var(--border)" strokeDasharray="2 7" /><XAxis dataKey="date" tick={tick} tickFormatter={d => String(d).slice(5)} minTickGap={24} /><YAxis tick={tick} width={34} />{avg != null && <ReferenceLine y={avg} stroke="var(--muted-foreground)" strokeDasharray="4 4" />}<Tooltip cursor={{ fill: 'var(--foreground)', fillOpacity: 0.06 }} contentStyle={{ background: 'var(--popover)', border: '1px solid var(--border)', borderRadius: 14, color: 'var(--foreground)' }} formatter={(n) => [`${num(Number(n), 1)} kWh`, 'Used']} labelFormatter={d => String(d)} /><Bar dataKey="dischargedKwh" fill="var(--energy-battery)" radius={[5, 5, 0, 0]} maxBarSize={22} isAnimationActive={false} /></BarChart></ResponsiveContainer></div></div>}
       <div className="system-stats">
-        <div><span>Charged · {rangeLabel}</span><strong>{num(report?.batteryChargeKwh, 2)} kWh</strong></div>
-        <div><span>Discharged · {rangeLabel}</span><strong>{num(report?.batteryDischargeKwh, 2)} kWh</strong></div>
-        <div><span>Lifetime throughput</span><strong>{num(stats?.throughputKwh, 1)} kWh</strong></div>
-        <div><span>Cycles, last 30 days</span><strong>{num(stats?.cyclesLast30, 1)}</strong></div>
-        <div><span>Average depth of discharge</span><strong>{stats?.avgDepthPct == null ? '—' : num(stats.avgDepthPct, 0) + '%'}</strong></div>
-        <div><span>Deepest day</span><strong>{stats?.deepestPct == null ? '—' : num(stats.deepestPct, 0) + '%'}</strong></div>
-        <div><span>Charge range · {rangeLabel}</span><strong>{report?.socMin == null ? '—' : `${num(report.socMin, 0)}–${num(report.socMax, 0)}%`}</strong></div>
-        <div><span>Time at reserve ({reserve}%) · {rangeLabel}</span><strong>{num(report?.hoursAtReserve, 1)} h</strong></div>
+        <div><span>Put into the battery{stats?.since ? ` since ${stats.since}` : ''}</span><strong>{num(stats?.chargedKwh, 0)} kWh</strong></div>
+        <div><span>Taken out of the battery</span><strong>{num(stats?.dischargedKwh, 0)} kWh</strong></div>
+        <div><span>Days tracked</span><strong>{stats?.trackedDays ?? '—'}</strong></div>
       </div>
-      {Boolean(stats?.daily.length) && <div className="health-chart"><span>Cycles per day · last {stats!.daily.length} days</span>
-        <div className="health-chart-body"><ResponsiveContainer width="100%" height="100%"><BarChart data={stats!.daily} margin={{ left: 0, right: 8, top: 8 }}><CartesianGrid vertical={false} stroke="var(--border)" strokeDasharray="2 7" /><XAxis dataKey="date" tick={tick} tickFormatter={d => String(d).slice(5)} minTickGap={24} /><YAxis tick={tick} width={34} /><Tooltip cursor={{ fill: 'var(--foreground)', fillOpacity: 0.06 }} contentStyle={{ background: 'var(--popover)', border: '1px solid var(--border)', borderRadius: 14, color: 'var(--foreground)' }} formatter={(n, _name, item) => [`${num(Number(n), 2)} cycles · ${num(item.payload.dischargedKwh, 1)} kWh out`, 'Usage']} labelFormatter={d => String(d)} /><Bar dataKey="cycles" fill="var(--energy-battery)" radius={[5, 5, 0, 0]} maxBarSize={22} isAnimationActive={false} /></BarChart></ResponsiveContainer></div></div>}
-      <p className="report-footnote">{stats?.since ? `Tracking since ${stats.since}, ${stats.trackedDays} days. ` : ''}A cycle is {num(capacity, 1)} kWh discharged. Health is an estimate from energy per percent of charge, assuming 97% one-way efficiency; your battery does not report state of health.</p>
+      <p className="report-footnote">{gap ? 'The inverter counts less energy going in than coming out, so the charging figure is probably low. ' : ''}Your battery does not report its own health, so the app works it out from the inverter's readings. Treat it as a guide.</p>
+    </Card>
+  );
+}
+
+/** Charge and discharge totals for the chosen period (History tab). */
+export function BatteryPeriod({ report, rangeLabel, reserve }: { report?: EnergyReport; rangeLabel: string; reserve: number }) {
+  return (
+    <Card className="system-report-card battery-health-card">
+      <div className="report-card-heading"><div><span className="eyebrow">Battery · {rangeLabel}</span><h3>Energy in and out</h3></div><BatteryCharging /></div>
+      <div className="system-stats">
+        <div><span>Put in</span><strong>{num(report?.batteryChargeKwh, 1)} kWh</strong></div>
+        <div><span>Taken out</span><strong>{num(report?.batteryDischargeKwh, 1)} kWh</strong></div>
+        <div><span>Charge level ranged</span><strong>{report?.socMin == null ? '—' : `${num(report.socMin, 0)}–${num(report.socMax, 0)}%`}</strong></div>
+        <div><span>Time at reserve ({reserve}%)</span><strong>{num(report?.hoursAtReserve, 1)} h</strong></div>
+      </div>
     </Card>
   );
 }

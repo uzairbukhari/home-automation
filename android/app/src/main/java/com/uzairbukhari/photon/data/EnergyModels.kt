@@ -156,6 +156,29 @@ data class BatteryHealthEstimate(
 )
 
 @Serializable
+data class BatteryMonth(val month: String = "", val kwh: Double = 0.0)
+
+@Serializable
+data class BatteryCapacity(
+    val status: String = "learning",
+    val headline: String = "Still learning",
+    val estimatedKwh: Double? = null,
+    val vsFirstPct: Double? = null,
+    val samples: Int = 0,
+    val months: List<BatteryMonth> = emptyList(),
+)
+
+@Serializable
+data class BatteryTypicalDay(
+    val chargesUpToPct: Double? = null,
+    val dropsToPct: Double? = null,
+    val fullDays: Int = 0,
+    val reserveDays: Int = 0,
+    val days: Int = 0,
+    val avgUsedKwh: Double? = null,
+)
+
+@Serializable
 data class BatteryDay(
     val date: String = "",
     val chargedKwh: Double? = null,
@@ -186,6 +209,9 @@ data class BatteryStats(
     val health: BatteryHealthEstimate? = null,
     val healthDays: Int = 0,
     val daily: List<BatteryDay> = emptyList(),
+    val capacity: BatteryCapacity = BatteryCapacity(),
+    val typicalDay: BatteryTypicalDay = BatteryTypicalDay(),
+    val warrantyEnds: String? = null,
 )
 
 /** GET /api/solar/grid */

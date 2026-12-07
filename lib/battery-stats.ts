@@ -24,10 +24,42 @@ export type BatteryStats = {
   warrantyUsedPct: number | null; cyclesRemaining: number | null; yearsRemaining: number | null;
   avgDepthPct: number | null; deepestPct: number | null; throughputKwh: number | null;
   health: { pct: number; estimatedCapacityKwh: number; samples: number } | null; healthDays: number;
+  /** Plain-words view of capacity: measured only on days the battery discharged with almost no charging. */
+  capacity: BatteryCapacity;
+  /** Last 30 days at a glance. */
+  typicalDay: { chargesUpToPct: number | null; dropsToPct: number | null; fullDays: number; reserveDays: number; days: number; avgUsedKwh: number | null };
+  /** Date the warranty cycles run out at the recent pace, or null when the pace is unknown. */
+  warrantyEnds: string | null;
   daily: Array<{ date: string; chargedKwh: number | null; dischargedKwh: number | null; cycles: number | null; socMin: number | null; socMax: number | null }>;
 };
 
-export function batteryStats(days: DayStat[], capacityKwh: number, installed = BATTERY_INSTALLED): BatteryStats {
+export type BatteryCapacity = {
+  status: 'steady' | 'slight' | 'wearing' | 'learning';
+  headline: string; estimatedKwh: number | null; vsFirstPct: number | null; samples: number;
+  months: Array<{ month: string; kwh: number }>;
+};
+
+const middle = (values: number[]) => { const v = [...values].sort((a, b) => a - b); return v.length ? v[Math.floor(v.length / 2)] : null; };
+
+/**
+ * Capacity from discharge-only days: energy out divided by how far the charge level fell. Days with real charging are skipped,
+ * because charging readings are the weak spot (they come out lower than discharge). Never capped, so a bad reading shows as "learning", not 100%.
+ */
+export function batteryCapacity(days: DayStat[], ratedKwh: number): BatteryCapacity {
+  const samples = days.filter(d => d.coveredHours >= 20 && d.socStart !== null && d.socEnd !== null && d.socStart - d.socEnd >= 20 && d.dischargedKwh !== null && d.chargedKwh !== null && d.chargedKwh <= 0.5)
+    .map(d => ({ month: d.date.slice(0, 7), kwh: d.dischargedKwh! / ((d.socStart! - d.socEnd!) / 100) })).filter(x => x.kwh > 0.3 * ratedKwh && x.kwh < 1.5 * ratedKwh);
+  const byMonth = new Map<string, number[]>();
+  for (const x of samples) byMonth.set(x.month, [...(byMonth.get(x.month) ?? []), x.kwh]);
+  const months = [...byMonth].sort(([a], [b]) => a.localeCompare(b)).map(([month, v]) => ({ month, kwh: middle(v)! }));
+  const now = middle(samples.slice(-10).map(x => x.kwh));
+  if (samples.length < 3 || now === null) return { status: 'learning', headline: 'Still learning', estimatedKwh: null, vsFirstPct: null, samples: samples.length, months };
+  const first = months.length > 1 ? months[0].kwh : null, vsFirstPct = first ? (now / first - 1) * 100 : null;
+  const ratio = now / ratedKwh, status = ratio >= 0.95 ? 'steady' : ratio >= 0.85 ? 'slight' : 'wearing';
+  const headline = status === 'steady' ? 'Holding steady' : status === 'slight' ? 'Slight wear' : 'Holds less than when new';
+  return { status, headline, estimatedKwh: now, vsFirstPct, samples: samples.length, months };
+}
+
+export function batteryStats(days: DayStat[], capacityKwh: number, installed = BATTERY_INSTALLED, reserve = 39): BatteryStats {
   const used = days.filter(d => d.date >= installed && (d.dischargedKwh !== null || d.chargedKwh !== null));
   const charged = sum(used.map(d => d.chargedKwh)), discharged = sum(used.map(d => d.dischargedKwh)), cycles = discharged === null ? null : discharged / capacityKwh;
   const recent = used.slice(-30), recentDischarged = sum(recent.map(d => d.dischargedKwh)), cyclesLast30 = recentDischarged === null ? null : recentDischarged / capacityKwh;
@@ -38,8 +70,16 @@ export function batteryStats(days: DayStat[], capacityKwh: number, installed = B
   const estimates = used.filter(d => d.coveredHours >= 20 && d.socStart !== null && d.socEnd !== null && Math.abs(d.socEnd - d.socStart) >= 20 && d.chargedKwh !== null && d.dischargedKwh !== null)
     .map(d => (d.chargedKwh! * EFFICIENCY - d.dischargedKwh! / EFFICIENCY) / ((d.socEnd! - d.socStart!) / 100)).filter(v => v > 0.3 * capacityKwh && v < 2 * capacityKwh).sort((a, b) => a - b);
   const median = estimates.length ? estimates[Math.floor(estimates.length / 2)] : null;
+  const last30 = used.slice(-30), highs = last30.map(d => d.socMax).filter((n): n is number => n !== null), lows = last30.map(d => d.socMin).filter((n): n is number => n !== null);
+  const usedKwh = last30.map(d => d.dischargedKwh).filter((n): n is number => n !== null);
+  const typicalDay = {
+    chargesUpToPct: middle(highs), dropsToPct: middle(lows), fullDays: highs.filter(n => n >= 99).length, reserveDays: lows.filter(n => n <= reserve).length, days: last30.length,
+    avgUsedKwh: usedKwh.length ? usedKwh.reduce((a, b) => a + b, 0) / usedKwh.length : null,
+  };
+  const yearsLeft = cycles !== null && cyclesPerDay ? Math.max(0, WARRANTY_CYCLES - cycles) / (cyclesPerDay * 365) : null;
+  const warrantyEnds = yearsLeft === null ? null : new Date(Date.now() + Math.min(yearsLeft, 60) * 365.25 * 86_400_000).toISOString().slice(0, 7);
   return {
-    capacityKwh, warrantyCycles: WARRANTY_CYCLES, trackedDays: used.length, since: used[0]?.date ?? null,
+    capacityKwh, capacity: batteryCapacity(used, capacityKwh), typicalDay, warrantyEnds, warrantyCycles: WARRANTY_CYCLES, trackedDays: used.length, since: used[0]?.date ?? null,
     chargedKwh: charged, dischargedKwh: discharged, cycles, cyclesLast30, cyclesPerDay,
     warrantyUsedPct: cycles === null ? null : (cycles / WARRANTY_CYCLES) * 100, cyclesRemaining: cycles === null ? null : Math.max(0, WARRANTY_CYCLES - cycles),
     yearsRemaining: cycles !== null && cyclesPerDay ? Math.max(0, WARRANTY_CYCLES - cycles) / (cyclesPerDay * 365) : null,

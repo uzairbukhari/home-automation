@@ -28,7 +28,7 @@ import { FavoriteButton } from './favorite-button';
 import type { DessSnapshot } from '@/lib/providers/dessmonitor';
 import type { ChartId } from '@/lib/favorites';
 import type { Settings } from '@/lib/settings';
-import { BatteryHealth } from './battery-health';
+import { BatteryHealth, BatteryPeriod } from './battery-health';
 import { ChartAlternative, LoadingCards, EmptyState } from './presentation';
 import { chartTooltip as tooltipStyle, chartTick as tick, tooltipTrigger } from '@/lib/chart-theme';
 import { CostsHero } from '@/components/energy/costs-hero';
@@ -960,10 +960,9 @@ function BatteryPerformance({
   range: ReportRange;
 }) {
   return (
-    <BatteryHealth
+    <BatteryPeriod
       report={reports?.[range]}
       rangeLabel={range === 'today' ? 'today' : range === 'month' ? 'this month' : 'this year'}
-      capacity={settings.capacity}
       reserve={settings.threshold}
     />
   );
@@ -1196,6 +1195,7 @@ export function SolarDashboard({
                 )}
                 {view === 'health' && (
                   <>
+                    <BatteryHealth capacity={settings.capacity} />
                     <BatteryInsights
                       reserve={settings.threshold}
                       chargedKwh={reports.year.batteryChargeKwh}
