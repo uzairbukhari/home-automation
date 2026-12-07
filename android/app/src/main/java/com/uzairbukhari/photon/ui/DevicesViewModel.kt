@@ -42,6 +42,11 @@ data class DevicesState(
     val message: String? = null,
     /** "deviceId:code" of commands waiting for the device to confirm. */
     val pending: Set<String> = emptySet(),
+    /** Switch positions shown at once while the device confirms, keyed "deviceId:code". */
+    val optimistic: Map<String, Boolean> = emptyMap(),
+    /** Counts up each time a device confirms a change, so the screen can give a confirming tap. */
+    val confirmTick: Int = 0,
+    val failTick: Int = 0,
 )
 
 class DevicesViewModel(private val graph: Graph) : ViewModel() {
@@ -106,7 +111,8 @@ class DevicesViewModel(private val graph: Graph) : ViewModel() {
     fun send(device: Device, code: String, value: JsonElement) {
         val key = "${device.id}:$code"
         if (key in _state.value.pending || _state.value.offline) return
-        update { it.copy(pending = it.pending + key, message = null) }
+        val shownAs = (value as? JsonPrimitive)?.takeIf { !it.isString }?.content?.toBooleanStrictOrNull()
+        update { it.copy(pending = it.pending + key, message = null, optimistic = if (shownAs != null) it.optimistic + (key to shownAs) else it.optimistic) }
         viewModelScope.launch {
             var note: String? = null
             try {
@@ -127,7 +133,15 @@ class DevicesViewModel(private val graph: Graph) : ViewModel() {
             } catch (error: IOException) {
                 note = error.message
             }
-            update { it.copy(pending = it.pending - key, message = note) }
+            update {
+                it.copy(
+                    pending = it.pending - key,
+                    optimistic = it.optimistic - key,
+                    message = note,
+                    confirmTick = if (note == null) it.confirmTick + 1 else it.confirmTick,
+                    failTick = if (note != null) it.failTick + 1 else it.failTick,
+                )
+            }
             load()
         }
     }

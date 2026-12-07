@@ -35,8 +35,21 @@ class EnergyViewModel(private val graph: Graph) : ViewModel() {
     val battery: StateFlow<Section<BatteryStats>> = _battery.asStateFlow()
     val grid: StateFlow<Section<GridResponse>> = _grid.asStateFlow()
     private val jobs = mutableMapOf<String, Job>()
+    private val reloaders = mutableMapOf<String, () -> Unit>()
+
+    /** Pull-to-refresh: reloads whatever this section has already shown, with the same range or cycle. */
+    fun refresh(section: EnergySection) {
+        val slots = when (section) {
+            EnergySection.Solar -> listOf("history", "reports")
+            EnergySection.Battery -> listOf("battery")
+            EnergySection.Grid -> listOf("grid")
+            EnergySection.Costs -> listOf("appliances")
+        }
+        slots.forEach { reloaders[it]?.invoke() }
+    }
 
     private fun <T> load(slot: String, flow: MutableStateFlow<Section<T>>, path: String, decode: (String) -> T) {
+        reloaders[slot] = { load(slot, flow, path, decode) }
         jobs[slot]?.cancel()
         jobs[slot] = viewModelScope.launch {
             flow.value = flow.value.copy(loading = true, error = null)

@@ -29,6 +29,8 @@ data class ScenariosState(
     val busy: Boolean = false,
     val error: String? = null,
     val message: String? = null,
+    /** A power-source change waiting out its five-second undo window. */
+    val pendingMode: String? = null,
 )
 
 /** Shared by the Overview mode card, Smart rules and the Activity tab. */
@@ -89,7 +91,25 @@ class ScenariosViewModel(private val graph: Graph) : ViewModel() {
         }
     }
 
-    fun setMode(mode: String) = post(buildJsonObject { put("op", "mode"); put("mode", mode) }) { raw ->
+    private var modeJob: kotlinx.coroutines.Job? = null
+
+    /** Writing to the inverter waits five seconds so a wrong tap can be undone. */
+    fun setMode(mode: String) {
+        modeJob?.cancel()
+        update { it.copy(pendingMode = mode) }
+        modeJob = viewModelScope.launch {
+            kotlinx.coroutines.delay(UNDO_MS)
+            update { it.copy(pendingMode = null) }
+            sendMode(mode)
+        }
+    }
+
+    fun undoMode() {
+        modeJob?.cancel()
+        update { it.copy(pendingMode = null) }
+    }
+
+    private fun sendMode(mode: String) = post(buildJsonObject { put("op", "mode"); put("mode", mode) }) { raw ->
         val result = runCatching { AppJson.parseToJsonElement(raw).jsonObject["result"]?.jsonObject }.getOrNull()
         when (result?.get("status")?.jsonPrimitive?.content) {
             "failed" -> result["detail"]?.jsonPrimitive?.content ?: "The inverter did not accept the change."
@@ -104,6 +124,8 @@ class ScenariosViewModel(private val graph: Graph) : ViewModel() {
     fun setAway(id: String, on: Boolean) = post(buildJsonObject { put("op", "away"); put("id", id); put("on", on) })
 
     companion object {
+        const val UNDO_MS = 5_000L
+
         fun factory(graph: Graph) = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T = ScenariosViewModel(graph) as T

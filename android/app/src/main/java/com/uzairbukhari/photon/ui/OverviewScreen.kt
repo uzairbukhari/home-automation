@@ -108,7 +108,7 @@ private fun Header(state: OverviewState, onRefresh: () -> Unit, onToggleConnecti
     val observed = parseInstant(state.latest?.updatedAt)
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text("Overview", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onBackground)
+            Text("Home", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onBackground)
             val subtitle = when {
                 state.offline -> "Offline · saved ${freshnessLabel(state.savedAtMillis).removePrefix("Updated ")}"
                 state.latest != null -> freshnessLabel(observed)

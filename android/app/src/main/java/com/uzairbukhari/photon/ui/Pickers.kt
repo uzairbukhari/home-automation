@@ -71,3 +71,15 @@ fun SwitchRow(label: String, note: String?, checked: Boolean, enabled: Boolean =
         Switch(checked = checked, onCheckedChange = onChange, enabled = enabled)
     }
 }
+
+/** Asks before something that cannot be undone. */
+@Composable
+fun ConfirmDialog(title: String, text: String, confirmLabel: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { Text(text) },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = onConfirm) { Text(confirmLabel, color = MaterialTheme.colorScheme.error) } },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
