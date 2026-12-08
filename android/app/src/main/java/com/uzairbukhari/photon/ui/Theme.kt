@@ -66,19 +66,67 @@ private val Light = lightColorScheme(
     error = Color(0xFFB3261E),
 )
 
+/** Candy Pop: light lavender with violet highlights. */
+private val Candy = lightColorScheme(
+    primary = Color(0xFF7C3AED),
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFFE9DDFF),
+    onPrimaryContainer = Color(0xFF2A0F5E),
+    secondaryContainer = Color(0xFFFFD6EC),
+    onSecondaryContainer = Color(0xFF4A0A2A),
+    background = Color(0xFFF3EFFF),
+    onBackground = Color(0xFF231942),
+    surface = Color(0xFFF3EFFF),
+    onSurface = Color(0xFF231942),
+    surfaceVariant = Color(0xFFECE6FF),
+    onSurfaceVariant = Color(0xFF5F5288),
+    surfaceContainer = Color(0xFFFFFFFF),
+    outline = Color(0xFFD0C4F5),
+    error = Color(0xFFBE123C),
+)
+
+/** Ocean Vivid: dark teal with bold yellow highlights. */
+private val Ocean = darkColorScheme(
+    primary = Color(0xFFFFD23F),
+    onPrimary = Color(0xFF1D1500),
+    primaryContainer = Color(0xFF5C4A00),
+    onPrimaryContainer = Color(0xFFFFE9A0),
+    secondaryContainer = Color(0xFF0F4B63),
+    onSecondaryContainer = Color(0xFFEEFBFF),
+    background = Color(0xFF04293A),
+    onBackground = Color(0xFFEEFBFF),
+    surface = Color(0xFF04293A),
+    onSurface = Color(0xFFEEFBFF),
+    surfaceVariant = Color(0xFF0F4B63),
+    onSurfaceVariant = Color(0xFFA6D0DC),
+    surfaceContainer = Color(0xFF0A3A50),
+    outline = Color(0xFF176683),
+    error = Color(0xFFFF9B8F),
+)
+
 @Composable
 fun PhotonTheme(mode: String = "system", dynamic: Boolean = false, content: @Composable () -> Unit) {
     val dark = when (mode) {
-        "dark" -> true
-        "light" -> false
+        "dark", "ocean" -> true
+        "light", "candy" -> false
         else -> isSystemInDarkTheme()
     }
     val context = androidx.compose.ui.platform.LocalContext.current
     val scheme = when {
+        mode == "candy" -> Candy
+        mode == "ocean" -> Ocean
         dynamic && android.os.Build.VERSION.SDK_INT >= 31 ->
             if (dark) androidx.compose.material3.dynamicDarkColorScheme(context) else androidx.compose.material3.dynamicLightColorScheme(context)
         dark -> Dark
         else -> Light
+    }
+    // Keep status and navigation bar icons readable when the chosen theme differs from the phone's own light/dark setting.
+    val view = androidx.compose.ui.platform.LocalView.current
+    androidx.compose.runtime.SideEffect {
+        val window = (view.context as? android.app.Activity)?.window ?: return@SideEffect
+        val controller = androidx.core.view.WindowCompat.getInsetsController(window, view)
+        controller.isAppearanceLightStatusBars = !dark
+        controller.isAppearanceLightNavigationBars = !dark
     }
     MaterialTheme(colorScheme = scheme, typography = PhotonTypography, content = content)
 }
