@@ -46,7 +46,7 @@ class EnergyViewModel(private val graph: Graph) : ViewModel() {
     fun refresh(section: EnergySection) {
         val slots = when (section) {
             EnergySection.Solar -> listOf("history", "reports")
-            EnergySection.Battery -> listOf("battery")
+            EnergySection.Battery -> listOf("battery", "history")
             EnergySection.Grid -> { loadGridNow(); listOf("grid") }
             EnergySection.Costs -> listOf("appliances")
         }

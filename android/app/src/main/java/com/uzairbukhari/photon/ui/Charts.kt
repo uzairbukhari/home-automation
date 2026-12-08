@@ -1,6 +1,17 @@
 package com.uzairbukhari.photon.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.text.font.FontWeight
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -58,20 +69,39 @@ fun LineChart(
     modifier: Modifier = Modifier,
     height: Dp = 200.dp,
     yMax: Double? = null,
+    /** One label per point (for example the time); with it the chart can be touched to read values. */
+    pointLabels: List<String> = emptyList(),
+    valueDigits: Int = 2,
 ) {
+    var selected by remember(series) { mutableStateOf<Int?>(null) }
+    val count = series.maxOfOrNull { it.values.size } ?: 0
     val grid = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
     val textColor = MaterialTheme.colorScheme.onSurfaceVariant
     val top = yMax ?: niceMax(series.flatMap { it.values }.filterNotNull().maxOrNull() ?: 0.0)
+    val marker = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Legend(series)
+        Readout(series, selected, pointLabels, unit, valueDigits)
         Row {
             Column(Modifier.height(height), verticalArrangement = Arrangement.SpaceBetween) {
                 listOf(top, top / 2, 0.0).forEach { Text(axisLabel(it), style = MaterialTheme.typography.labelSmall, color = textColor) }
             }
-            Canvas(Modifier.fillMaxWidth().height(height).padding(start = 8.dp)) {
+            Canvas(
+                Modifier.fillMaxWidth().height(height).padding(start = 8.dp).touchSelect(count) { selected = it },
+            ) {
                 for (i in 0..2) {
                     val y = size.height * i / 2f
                     drawLine(grid, Offset(0f, y), Offset(size.width, y), strokeWidth = 1.dp.toPx())
+                }
+                selected?.let { index ->
+                    if (count > 1) {
+                        val x = size.width * index / (count - 1)
+                        drawLine(marker, Offset(x, 0f), Offset(x, size.height), strokeWidth = 1.dp.toPx())
+                        series.forEach { s ->
+                            val value = s.values.getOrNull(index) ?: return@forEach
+                            val y = size.height * (1 - (value / top).toFloat().coerceIn(0f, 1f))
+                            drawCircle(s.color, 4.dp.toPx(), Offset(x, y))
+                        }
+                    }
                 }
                 series.forEach { s ->
                     if (s.values.size < 2) return@forEach
@@ -103,23 +133,29 @@ fun BarChart(
     unit: String,
     modifier: Modifier = Modifier,
     height: Dp = 180.dp,
+    valueDigits: Int = 1,
 ) {
+    var selected by remember(labels, series) { mutableStateOf<Int?>(null) }
     val grid = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
     val textColor = MaterialTheme.colorScheme.onSurfaceVariant
     val top = niceMax(series.flatMap { it.values }.filterNotNull().maxOrNull() ?: 0.0)
+    val highlight = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Legend(series)
+        Readout(series, selected, labels, unit, valueDigits)
         Row {
             Column(Modifier.height(height), verticalArrangement = Arrangement.SpaceBetween) {
                 listOf(top, top / 2, 0.0).forEach { Text(axisLabel(it), style = MaterialTheme.typography.labelSmall, color = textColor) }
             }
-            Canvas(Modifier.fillMaxWidth().height(height).padding(start = 8.dp)) {
+            Canvas(
+                Modifier.fillMaxWidth().height(height).padding(start = 8.dp).touchSelect(labels.size, bars = true) { selected = it },
+            ) {
                 for (i in 0..2) {
                     val y = size.height * i / 2f
                     drawLine(grid, Offset(0f, y), Offset(size.width, y), strokeWidth = 1.dp.toPx())
                 }
                 if (labels.isEmpty()) return@Canvas
                 val groupWidth = size.width / labels.size
+                selected?.let { drawRect(highlight, Offset(it * groupWidth, 0f), Size(groupWidth, size.height)) }
                 val barWidth = (groupWidth * 0.8f / series.size.coerceAtLeast(1))
                 labels.indices.forEach { g ->
                     series.forEachIndexed { s, item ->
@@ -146,3 +182,53 @@ fun BarChart(
 }
 
 private fun axisLabel(value: Double): String = if (value >= 10 || value == 0.0) "%.0f".format(value) else "%.1f".format(value)
+
+
+/**
+ * Touch or drag across a chart to pick the point under the finger. The pick stays after the finger lifts,
+ * so the numbers can be read; touching again moves it. Mostly-vertical drags are left to the page scroll.
+ */
+private fun Modifier.touchSelect(count: Int, bars: Boolean = false, onSelect: (Int?) -> Unit): Modifier =
+    pointerInput(count, bars) {
+        if (count == 0) return@pointerInput
+        fun indexAt(x: Float): Int {
+            val width = size.width.toFloat().coerceAtLeast(1f)
+            val fraction = (x / width).coerceIn(0f, 1f)
+            return if (bars) (fraction * count).toInt().coerceIn(0, count - 1) else (fraction * (count - 1)).roundToInt()
+        }
+        awaitEachGesture {
+            val down = awaitFirstDown()
+            onSelect(indexAt(down.position.x))
+            do {
+                val event = awaitPointerEvent()
+                val change = event.changes.firstOrNull() ?: break
+                val delta = change.positionChange()
+                if (abs(delta.x) > abs(delta.y)) { onSelect(indexAt(change.position.x)); change.consume() }
+            } while (event.changes.any { it.pressed })
+        }
+    }
+
+/** Legend while nothing is picked; the picked point's label and one value per series once something is. */
+@Composable
+private fun Readout(series: List<ChartSeries>, selected: Int?, labels: List<String>, unit: String, digits: Int) {
+    if (selected == null) {
+        Legend(series)
+        return
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        labels.getOrNull(selected)?.let { Text(it, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface) }
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            series.forEach {
+                val value = it.values.getOrNull(selected)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Column(Modifier.size(10.dp).background(it.color, CircleShape)) {}
+                    Text(
+                        it.name + " " + (value?.let { v -> "%.${digits}f".format(java.util.Locale.US, v) + " " + unit } ?: "no reading"),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+            }
+        }
+    }
+}

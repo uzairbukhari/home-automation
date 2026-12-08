@@ -44,6 +44,7 @@ import { HeadlineNumbers } from './energy/headline-numbers';
 import { EventsPanel } from './events-panel';
 import { EnergyBalance } from './energy/energy-balance';
 import { SolarCalendar } from './energy/solar-calendar';
+import { SolarStats } from './energy/solar-stats';
 import { HourHeatmap } from './energy/hour-heatmap';
 import { GridHealth } from './energy/grid-health';
 import { BatteryInsights, InverterStrain } from './energy/battery-insights';
@@ -1132,6 +1133,7 @@ export function SolarDashboard({
               <HeadlineNumbers today={live?.today} />
             </section>
             <BatteryTonight live={live} capacity={settings.capacity} reserve={settings.threshold} />
+            <SolarStats />
             <SourceMix live={live} />
             <PowerHistory live={live} pin={pin} />
           </>
