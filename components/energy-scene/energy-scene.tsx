@@ -87,7 +87,7 @@ export const EnergyScene = memo(function EnergyScene({ snapshot, capacity }: { s
     engine.current = e; e.setSnapshot(latest.current.snapshot);
     const ro = new ResizeObserver(() => { e.resize(); place(); }); ro.observe(stage.current!);
     const io = new IntersectionObserver(([x]) => e.setVisible(x.isIntersecting)); io.observe(stage.current!);
-    const mo = new MutationObserver(() => e.retheme()); mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    const mo = new MutationObserver(() => e.retheme()); mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-palette'] });
     const scheme = matchMedia('(prefers-color-scheme: dark)'), onScheme = () => e.retheme(); scheme.addEventListener('change', onScheme);
     return () => { ro.disconnect(); io.disconnect(); mo.disconnect(); scheme.removeEventListener('change', onScheme); e.destroy(); engine.current = null; };
   // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -1,0 +1,188 @@
+/* Vibrant colour themes. They sit on top of the light (Candy Pop) or dark (Ocean Vivid) base theme,
+   selected with html[data-palette]. data-theme stays light/dark so every existing rule keeps working. */
+
+/* ---------- Candy Pop: light lavender, pastel tiles ---------- */
+html[data-palette='candy'] {
+  --background: #f3efff;
+  --foreground: #231942;
+  --card: #fff;
+  --card-foreground: #231942;
+  --popover: #fff;
+  --popover-foreground: #231942;
+  --primary: #7c3aed;
+  --primary-foreground: #fff;
+  --secondary: #ece6ff;
+  --secondary-foreground: #231942;
+  --muted: #ece6ff;
+  --muted-foreground: #5f5288;
+  --accent: #7c3aed;
+  --accent-foreground: #fff;
+  --border: #e0d6ff;
+  --input: #a99bd6;
+  --ring: #7c3aed;
+  --destructive: #be123c;
+  --surface-raised: #f7f4ff;
+  --status-good: #047857;
+  --status-warn: #b45309;
+  --shadow: 0 8px 24px #7c3aed14;
+  --flow-solar: #f59e0b;
+  --flow-grid-import: #3b82f6;
+  --flow-grid-export: #10b981;
+  --flow-charge: #10b981;
+  --flow-discharge: #f97316;
+  --flow-home: #06b6d4;
+  --flow-idle: #a99bd680;
+  --tile-solar: #fff1b8;
+  --tile-solar-fg: #3d2a00;
+  --tile-battery: #c9f7dc;
+  --tile-battery-fg: #053b28;
+  --tile-grid: #d6e6ff;
+  --tile-grid-fg: #0b2559;
+  --tile-home: #cdf4fb;
+  --tile-home-fg: #05323d;
+  --tile-saving: #ffd6ec;
+  --tile-saving-fg: #4a0a2a;
+}
+html[data-palette='candy'] .app-sidebar {
+  background: #fff;
+  border-right-color: #e4dcff;
+}
+html[data-palette='candy'] .app-navigation a[aria-current='page'],
+html[data-palette='candy'] .sidebar-bottom a[aria-current='page'] {
+  background: #7c3aed;
+  color: #fff;
+}
+html[data-palette='candy'] .app-navigation a:hover,
+html[data-palette='candy'] .sidebar-bottom a:hover {
+  background: #f1ebff;
+}
+html[data-palette='candy'] .energy-scene {
+  --scene-roof: #ff7eb6;
+  --scene-roof-back: #e8609c;
+  --scene-panel-a: #3730a3;
+  --scene-panel-b: #5b52e8;
+  --scene-panel-line: #a5b4fc;
+  --scene-wall-l: #ffffff;
+  --scene-wall-r: #e9e4ff;
+  --scene-ground: #cdeedd;
+}
+
+/* ---------- Ocean Vivid: dark teal, solid colour tiles ---------- */
+html[data-palette='ocean'] {
+  --background: #04293a;
+  --foreground: #eefbff;
+  --card: #0a3a50;
+  --card-foreground: #eefbff;
+  --popover: #0d4560;
+  --popover-foreground: #eefbff;
+  --primary: #ffd23f;
+  --primary-foreground: #1d1500;
+  --secondary: #0f4b63;
+  --secondary-foreground: #eefbff;
+  --muted: #0f4b63;
+  --muted-foreground: #a6d0dc;
+  --accent: #ffd23f;
+  --accent-foreground: #1d1500;
+  --border: #176683;
+  --input: #3a8aa6;
+  --ring: #ffd23f;
+  --destructive: #ff9b8f;
+  --surface-raised: #0d4560;
+  --status-good: #b7f34a;
+  --status-warn: #ffd23f;
+  --shadow: 0 8px 24px #00000040;
+  --flow-solar: #ffd23f;
+  --flow-grid-import: #4cc9ff;
+  --flow-grid-export: #b7f34a;
+  --flow-charge: #b7f34a;
+  --flow-discharge: #ff8a5b;
+  --flow-home: #2ee6d6;
+  --flow-idle: #4d8ea366;
+  --tile-solar: #ffd23f;
+  --tile-solar-fg: #1d1500;
+  --tile-battery: #b7f34a;
+  --tile-battery-fg: #142200;
+  --tile-grid: #4cc9ff;
+  --tile-grid-fg: #00202e;
+  --tile-home: #2ee6d6;
+  --tile-home-fg: #00262a;
+  --tile-saving: #ff6b5b;
+  --tile-saving-fg: #2a0500;
+}
+html[data-palette='ocean'] .app-sidebar {
+  background: #031f2c;
+  border-right-color: #0b3a50;
+}
+html[data-palette='ocean'] .app-navigation a[aria-current='page'],
+html[data-palette='ocean'] .sidebar-bottom a[aria-current='page'] {
+  background: #ffd23f;
+  color: #1d1500;
+}
+html[data-palette='ocean'] .app-navigation a:hover,
+html[data-palette='ocean'] .sidebar-bottom a:hover {
+  background: #0f4b63;
+}
+html[data-palette='ocean'] .energy-scene {
+  --scene-roof: #ff6b5b;
+  --scene-roof-back: #d9503f;
+  --scene-panel-a: #06505e;
+  --scene-panel-b: #14a3a8;
+  --scene-panel-line: #5ff0e0;
+  --scene-wall-l: #14607e;
+  --scene-wall-r: #0e4a63;
+  --scene-ground: #083a4f;
+}
+
+/* ---------- Colour-coded tiles (both vibrant themes) ----------
+   Each tile re-points the text and track variables so everything inside stays readable. */
+html[data-palette] .energy-card[data-tone='solar'],
+html[data-palette] .headline-numbers > div[data-tone='solar'] {
+  --tile: var(--tile-solar);
+  --tile-fg: var(--tile-solar-fg);
+}
+html[data-palette] .energy-card[data-tone='battery'],
+html[data-palette] .headline-numbers > div[data-tone='battery'] {
+  --tile: var(--tile-battery);
+  --tile-fg: var(--tile-battery-fg);
+}
+html[data-palette] .headline-numbers > div[data-tone='grid'] {
+  --tile: var(--tile-grid);
+  --tile-fg: var(--tile-grid-fg);
+}
+html[data-palette] .headline-numbers > div[data-tone='home'] {
+  --tile: var(--tile-home);
+  --tile-fg: var(--tile-home-fg);
+}
+html[data-palette] .headline-numbers > div[data-tone='saving'] {
+  --tile: var(--tile-saving);
+  --tile-fg: var(--tile-saving-fg);
+}
+html[data-palette] .energy-card[data-tone],
+html[data-palette] .headline-numbers > div[data-tone] {
+  background: var(--tile);
+  color: var(--tile-fg);
+  border-color: color-mix(in srgb, var(--tile-fg) 14%, var(--tile));
+  --foreground: var(--tile-fg);
+  --card-foreground: var(--tile-fg);
+  --muted-foreground: color-mix(in srgb, var(--tile-fg) 78%, var(--tile));
+  --muted: color-mix(in srgb, var(--tile-fg) 14%, var(--tile));
+  --border: color-mix(in srgb, var(--tile-fg) 24%, var(--tile));
+  --energy-solar: var(--tile-fg);
+  --energy-battery: var(--tile-fg);
+}
+html[data-palette] .headline-numbers > div[data-tone] {
+  border-top-color: color-mix(in srgb, var(--tile-fg) 30%, var(--tile));
+}
+html[data-palette] .energy-card[data-tone='battery'] .soc-meter[data-tone='low'] .soc-fill {
+  background: #b91c1c;
+}
+
+/* Status banners and slab meter pick up the primary colour automatically; round off the cards a little more. */
+html[data-palette] .hero-card,
+html[data-palette] .status-hero {
+  box-shadow: var(--shadow);
+}
+html[data-palette='ocean'] .status-hero-icon {
+  background: #ffd23f;
+  color: #1d1500;
+}
