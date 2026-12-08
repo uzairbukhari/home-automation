@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "40873707070",
+    "project_id": "photon-4ae06",
+    "storage_bucket": "photon-4ae06.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:40873707070:android:27599be7b8133a5cd6336f",
+        "android_client_info": {
+          "package_name": "com.uzairbukhari.photon"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA4Hkd8kAsFKsAEuxzmQlyEpYNiCd8eu8c"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
