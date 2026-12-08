@@ -444,3 +444,14 @@ html[data-theme='dark'] {
 .appliance-table .energy-table th:not(:first-child),.appliance-table .energy-table td:not(:first-child){text-align:right}
 @media (max-width:900px){.bill-top{grid-template-columns:1fr}.bill-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:520px){.bill-hero,.bill-saving{padding:18px}.bill-stats>div{padding:14px}.bill-stats strong{font-size:1.2rem}}
+
+/* Costs page: tighter on laptops */
+@media (min-width:768px){
+.bill-hero,.bill-saving{padding:16px 20px;gap:4px}
+.bill-hero>strong,.bill-saving>strong{font-size:2.1rem}
+.bill-stats>div{padding:12px 14px}
+.bill-stats strong{font-size:1.2rem}
+.cycle-picker{margin-bottom:14px}
+.cycle-picker button{min-width:38px;min-height:38px}
+.appliance-table .energy-table td{padding:10px 14px}
+}
