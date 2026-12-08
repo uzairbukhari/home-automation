@@ -154,9 +154,12 @@ private fun RangeChips(options: List<Pair<String, String>>, selected: String, on
 @Composable
 private fun PowerTab(model: EnergyViewModel) {
     val state by model.history.collectAsStateWithLifecycle()
+    val reports by model.reports.collectAsStateWithLifecycle()
     var range by rememberSaveable { mutableStateOf("24h") }
     LaunchedEffect(range) { model.loadHistory(range) }
+    LaunchedEffect(Unit) { model.loadReports(null) }
     ScrollColumn {
+        reports.data?.let { SolarStats(it, state.data?.series.orEmpty(), state.data?.granularity.orEmpty()) }
         RangeChips(HISTORY_RANGES, range) { range = it }
         Loading(state) { data ->
             val series = data.series
@@ -164,9 +167,9 @@ private fun PowerTab(model: EnergyViewModel) {
                 Note("Not enough readings in this range yet.")
                 return@Loading
             }
-            val pattern = if (data.granularity == "day") "d MMM" else "d MMM HH:mm"
-            val start = clock(series.first().sourceTimestamp, pattern)
-            val end = clock(series.last().sourceTimestamp, pattern)
+            val day = data.granularity == "day"
+            val start = clock(series.first().sourceTimestamp, if (day) "d MMM" else "d MMM HH:mm")
+            val end = clock(series.last().sourceTimestamp, if (day) "d MMM" else "d MMM HH:mm")
             Card {
                 Text("Power", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
                 LineChart(
@@ -176,18 +179,64 @@ private fun PowerTab(model: EnergyViewModel) {
                         ChartSeries("Grid", Grid, series.map { it.grid?.div(1000) }),
                     ),
                     startLabel = start, endLabel = end, unit = "kW",
+                    pointLabels = series.map { clock(it.sourceTimestamp, if (day) "EEE d MMM" else "EEE d MMM, h:mm a") },
                 )
-            }
-            Card {
-                Text("Battery", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
-                LineChart(
-                    series = listOf(ChartSeries("Charge", Hues.Battery, series.map { it.battery })),
-                    startLabel = start, endLabel = end, unit = "%", yMax = 100.0,
-                )
+                Note("Touch or drag across the chart to read the values.")
             }
             data.note?.let { Note(it) }
             Note("${data.sampleCount} readings")
         }
+    }
+}
+
+/** The numbers worth knowing about the sun today, each set against yesterday or the recent average. */
+@Composable
+private fun SolarStats(reports: com.uzairbukhari.photon.data.ReportsResponse, points: List<com.uzairbukhari.photon.data.SolarPoint>, granularity: String) {
+    val zone = ZoneId.of("Asia/Karachi")
+    val today = java.time.LocalDate.now(zone)
+    val todayKwh = reports.production.today ?: reports.today.solarKwh
+    val daily = reports.buckets.daily
+    fun kwhOn(date: java.time.LocalDate) = daily.firstOrNull { it.date == date.toString() }?.solar
+    val yesterday = kwhOn(today.minusDays(1))
+    val recent = (1..7).mapNotNull { kwhOn(today.minusDays(it.toLong())) }.filter { it > 0.0 }
+    val average = if (recent.size >= 3) recent.average() else null
+    val share = reports.today.let { t -> if (t.homeKwh != null && t.gridKwh != null && t.homeKwh > 0.1) (100 * (1 - t.gridKwh / t.homeKwh)).coerceIn(0.0, 100.0) else null }
+    val peakW = reports.today.peakSolarW
+    // The time of the peak comes from the readings, so it is only shown when they cover today.
+    val peakTime = if (granularity == "day") null else points
+        .filter { p -> runCatching { Instant.parse(p.sourceTimestamp).atZone(zone).toLocalDate() == today }.getOrDefault(false) && p.solar != null }
+        .maxByOrNull { it.solar ?: 0.0 }?.takeIf { (it.solar ?: 0.0) > 50.0 }?.let { clock(it.sourceTimestamp, "h:mm a") }
+    val versus = when {
+        todayKwh == null || yesterday == null || yesterday <= 0.0 -> null
+        else -> {
+            val pct = Math.round((todayKwh - yesterday) / yesterday * 100).toInt()
+            if (pct == 0) "Same as yesterday" else "${kotlin.math.abs(pct)}% ${if (pct > 0) "above" else "below"} yesterday (${kwh(yesterday)})"
+        }
+    }
+    Card {
+        Text("Today", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+        Text(kwh(todayKwh), style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold, color = Solar)
+        Note("made so far" + (versus?.let { " · $it" } ?: ""))
+        average?.let { avg ->
+            val diff = todayKwh?.let { it - avg }
+            Note("Daily average this week is ${kwh(avg)}" + (diff?.let { if (it >= 0) ", so today is ahead." else ", so today is behind." } ?: "."))
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Stat("Peak power", peakW?.let { "%.2f kW".format(Locale.US, it / 1000) } ?: "—", Solar, Modifier.weight(1f))
+            Stat("Peak at", peakTime ?: "—", Solar, Modifier.weight(1f))
+            Stat("Solar share", share?.let { "%.0f%%".format(Locale.US, it) } ?: "—", Hues.Battery, Modifier.weight(1f))
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Stat("This month", kwh(reports.production.month), Solar, Modifier.weight(1f))
+            Stat("Home used today", kwh(reports.today.homeKwh), Home, Modifier.weight(1f))
+            Stat("From grid", kwh(reports.today.gridKwh), Grid, Modifier.weight(1f))
+        }
+        Note("Solar share is the part of today's home use that did not come from the grid.")
+    }
+    val week = (6 downTo 0).map { today.minusDays(it.toLong()) }
+    if (daily.isNotEmpty()) Card {
+        Text("Solar, last 7 days", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+        BarChart(week.map { it.format(DateTimeFormatter.ofPattern("d MMM", Locale.US)) }, listOf(ChartSeries("Solar", Solar, week.map { kwhOn(it) })), "kWh")
     }
 }
 
@@ -268,8 +317,35 @@ private fun endsLabel(ym: String?): String? {
 @Composable
 private fun BatteryTab(model: EnergyViewModel) {
     val state by model.battery.collectAsStateWithLifecycle()
+    val history by model.history.collectAsStateWithLifecycle()
+    var range by rememberSaveable { mutableStateOf("24h") }
     LaunchedEffect(Unit) { model.loadBattery() }
+    LaunchedEffect(range) { model.loadHistory(range) }
     ScrollColumn {
+        Card {
+            Text("Charge", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+            RangeChips(HISTORY_RANGES.take(4), range) { range = it }
+            val series = history.data?.series.orEmpty()
+            val charge = series.mapNotNull { it.battery }
+            if (series.size < 2 || charge.isEmpty()) {
+                Note(if (history.loading) "Loading the charge history…" else "Not enough readings in this range yet.")
+            } else {
+                val day = history.data?.granularity == "day"
+                val pattern = if (day) "d MMM" else "d MMM HH:mm"
+                LineChart(
+                    series = listOf(ChartSeries("Charge", Hues.Battery, series.map { it.battery })),
+                    startLabel = clock(series.first().sourceTimestamp, pattern), endLabel = clock(series.last().sourceTimestamp, pattern),
+                    unit = "%", yMax = 100.0, valueDigits = 0,
+                    pointLabels = series.map { clock(it.sourceTimestamp, if (day) "EEE d MMM" else "EEE d MMM, h:mm a") },
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Stat("Lowest", "%.0f%%".format(Locale.US, charge.min()), Hues.Discharging)
+                    Stat("Highest", "%.0f%%".format(Locale.US, charge.max()), Hues.Charging)
+                    Stat("Now", "%.0f%%".format(Locale.US, charge.last()), Hues.Battery)
+                }
+                Note("Touch or drag across the chart to read the charge at that moment.")
+            }
+        }
         Loading(state) { stats ->
             val warranty = stats.warrantyCycles
             val used = stats.warrantyUsedPct
@@ -425,10 +501,16 @@ private fun GridTab(model: EnergyViewModel) {
                 days.filter { it.outages.isNotEmpty() }.reversed().forEach { day ->
                     Text(dayLabel(day.date).uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     day.outages.sortedByDescending { it.start }.forEach { cut ->
-                        BatteryRow(
-                            clock(cut.start, "h:mm a") + (if (cut.end.isNotBlank()) " – " + clock(cut.end, "h:mm a") else ""),
-                            minutesText(cut.minutes) + (cut.homeKwh?.let { " · ${num(it, 1)} kWh from battery" } ?: ""),
-                        )
+                        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    clock(cut.start, "h:mm a") + (if (cut.end.isNotBlank()) " – " + clock(cut.end, "h:mm a") else ""),
+                                    Modifier.weight(1f), fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, softWrap = false,
+                                )
+                                Text(minutesText(cut.minutes), fontWeight = FontWeight.SemiBold, color = Hues.Discharging, softWrap = false)
+                            }
+                            cut.homeKwh?.let { Note("${num(it, 1)} kWh came from the battery") }
+                        }
                     }
                 }
             }
