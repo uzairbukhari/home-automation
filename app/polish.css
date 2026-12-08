@@ -455,3 +455,38 @@ html[data-theme='dark'] {
 .cycle-picker button{min-width:38px;min-height:38px}
 .appliance-table .energy-table td{padding:10px 14px}
 }
+
+/* Compact desktop layout (laptops and tablets): no header bar, small gaps, slim tabs.
+   Phones keep their own layout, so nothing here applies below 768px. */
+@media (min-width: 768px) {
+  .app-topbar { display: none; }
+  .dashboard-content { padding: 14px 24px 16px; }
+  .page-freshness { min-height: 0; margin-bottom: 10px; font-size: 0.8125rem; }
+  .app-footer { padding: 8px; }
+  .app-sidebar { padding: 18px 14px; gap: 18px; }
+  .app-navigation { gap: 2px; }
+  .app-navigation a, .sidebar-bottom a { min-height: 40px; padding: 8px 14px; border-radius: 10px; }
+  .nav-group { margin-top: 8px; }
+  .sidebar-bottom { gap: 10px; }
+
+  /* Segmented tabs: slim, only as wide as their labels. */
+  .section-tabs, .report-navigation, .detail-tabs, .energy-tabs { width: fit-content; margin-bottom: 12px; padding: 3px; gap: 2px; }
+  .section-tabs button, .section-tabs a, .detail-tabs button, .energy-tabs button, .report-navigation a {
+    flex: 0 0 auto; min-height: 30px; padding: 5px 18px; font-size: 0.8125rem; border-radius: 8px;
+  }
+
+  /* Cards sit closer together and hold less padding. */
+  .panel, .hero-card, .metric-card, .battery-card, .soc-card, .daily-report-card, .system-report-card, .setting-section { padding: 16px; border-radius: 16px; }
+  .overview-grid { gap: 12px; margin-bottom: 14px; }
+  .metrics-grid, .battery-grid, .battery-overview-grid, .billing-content { gap: 12px; }
+  .home-heading { margin-bottom: 10px; }
+  .home-heading p { margin-top: 2px; }
+  .home-attention { margin-bottom: 10px; }
+  .status-hero { padding: 14px 18px; gap: 14px; border-radius: 16px; }
+  .status-hero-icon { width: 48px; height: 48px; border-radius: 14px; }
+  .status-hero-icon svg { width: 24px; height: 24px; }
+  .status-hero-stats div { padding: 8px 12px; }
+  .section-heading { gap: 10px; }
+  .tab-intro { gap: 12px; }
+  .favorite-chart-summaries > .section-heading { margin-bottom: 10px; }
+}
