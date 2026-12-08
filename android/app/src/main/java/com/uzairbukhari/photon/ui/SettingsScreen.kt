@@ -278,13 +278,13 @@ private fun AddAlertDialog(devices: List<Device>, onDismiss: () -> Unit, onAdd: 
 @Composable
 private fun AppearancePage(graph: Graph) {
     val theme by graph.prefs.theme.collectAsStateWithLifecycle()
-    listOf("system" to "Follow the phone", "light" to "Light", "dark" to "Dark").forEach { (key, label) ->
+    listOf("system" to "Follow the phone", "light" to "Light", "dark" to "Dark", "candy" to "Candy Pop (bright, light)", "ocean" to "Ocean Vivid (bold, dark)").forEach { (key, label) ->
         Row(Modifier.fillMaxWidth().clickable { graph.prefs.setTheme(key) }, verticalAlignment = Alignment.CenterVertically) {
             RadioButton(selected = theme == key, onClick = { graph.prefs.setTheme(key) })
             Text(label, color = MaterialTheme.colorScheme.onBackground)
         }
     }
-    if (android.os.Build.VERSION.SDK_INT >= 31) {
+    if (android.os.Build.VERSION.SDK_INT >= 31 && theme != "candy" && theme != "ocean") {
         val dynamic by graph.prefs.dynamicColour.collectAsStateWithLifecycle()
         SwitchRow("Match wallpaper colours", "Menus and buttons follow your wallpaper. Solar, grid and battery colours stay the same.", dynamic) { graph.prefs.setDynamicColour(it) }
     }
