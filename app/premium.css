@@ -3649,3 +3649,9 @@ select {
   white-space: nowrap;
   min-height: 44px;
 }
+.theme-preview.candy {
+  background: linear-gradient(135deg, #f3efff 0 40%, #7c3aed 40% 60%, #ffd6ec 60%);
+}
+.theme-preview.ocean {
+  background: linear-gradient(135deg, #04293a 0 40%, #ffd23f 40% 60%, #4cc9ff 60%);
+}
