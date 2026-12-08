@@ -409,3 +409,38 @@ html[data-theme='dark'] {
 .bill-stats>div{display:grid;gap:2px;padding:14px;border:1px solid var(--border);border-radius:16px}
 .bill-stats span{font-size:.78rem;color:var(--muted-foreground,var(--muted))}
 .bill-stats strong{font-size:1.35rem}
+
+/* Costs page redesign (2026-12-08): calmer cycle picker, a two-card bill summary, tidy stat tiles and appliance table. */
+.feature-panel .section-heading{margin-bottom:18px}
+.cycle-picker{margin:0 0 18px;padding:6px;border-radius:18px;background:color-mix(in srgb,var(--muted-foreground) 7%,transparent);border-color:transparent}
+.cycle-picker>div{gap:3px}
+.cycle-picker strong{font-size:1.15rem;letter-spacing:-.01em}
+.cycle-picker small{font-size:.8125rem}
+.cycle-picker .cycle-day{font-size:.75rem;font-variant-numeric:tabular-nums}
+.cycle-picker button{border-color:transparent;background:var(--card);box-shadow:0 1px 2px rgb(0 0 0/.18)}
+.cycle-picker button:hover:not(:disabled){background:var(--accent)}
+.cycle-progress{width:100%;height:5px;max-width:260px;margin:8px auto 2px}
+.bill-top{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:12px;margin-bottom:12px}
+.bill-hero,.bill-saving{display:flex;flex-direction:column;gap:6px;padding:22px 24px;margin:0;border:1px solid var(--border);border-radius:20px}
+.bill-hero{background:linear-gradient(145deg,color-mix(in srgb,var(--flow-grid,#2f6fed) 16%,transparent),color-mix(in srgb,var(--card) 60%,transparent))}
+.bill-saving{background:linear-gradient(145deg,color-mix(in srgb,var(--flow-solar,#d9a21b) 18%,transparent),color-mix(in srgb,var(--card) 60%,transparent))}
+.bill-hero>span,.bill-saving>span{font-size:.75rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted-foreground)}
+.bill-hero>strong,.bill-saving>strong{font-size:clamp(2rem,5vw,2.9rem);line-height:1.05;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.bill-saving>strong{color:var(--flow-solar,#d9a21b)}
+.bill-hero>small,.bill-saving>small{color:var(--muted-foreground);font-size:.875rem}
+.bill-hero>em{margin-top:auto;padding-top:10px;font-style:normal;font-size:.8125rem;color:var(--muted-foreground)}
+.bill-compare{margin-top:auto;height:8px;border-radius:4px;background:color-mix(in srgb,var(--flow-solar,#d9a21b) 35%,transparent);overflow:hidden}
+.bill-compare i{display:block;height:100%;border-radius:4px;background:var(--flow-grid,#2f6fed)}
+.bill-stats{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:24px}
+.bill-stats>div{gap:4px;padding:16px;border-radius:16px;background:color-mix(in srgb,var(--muted-foreground) 5%,transparent);border-color:color-mix(in srgb,var(--border) 70%,transparent)}
+.bill-stats span{font-size:.75rem;font-weight:550;letter-spacing:.02em}
+.bill-stats strong{font-size:1.4rem;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.bill-stats small{font-size:.75rem}
+.feature-panel h3{margin:28px 0 12px;font-size:1.05rem;font-weight:650}
+.appliance-table .energy-table{border-collapse:separate;border-spacing:0}
+.appliance-table .energy-table th{padding:10px 14px;text-transform:uppercase;font-size:.6875rem;letter-spacing:.07em;border-bottom:1px solid var(--border)}
+.appliance-table .energy-table td{padding:13px 14px;border-bottom:1px solid color-mix(in srgb,var(--border) 60%,transparent);font-variant-numeric:tabular-nums}
+.appliance-table .energy-table tbody tr:hover td{background:color-mix(in srgb,var(--muted-foreground) 6%,transparent)}
+.appliance-table .energy-table th:not(:first-child),.appliance-table .energy-table td:not(:first-child){text-align:right}
+@media (max-width:900px){.bill-top{grid-template-columns:1fr}.bill-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:520px){.bill-hero,.bill-saving{padding:18px}.bill-stats>div{padding:14px}.bill-stats strong{font-size:1.2rem}}

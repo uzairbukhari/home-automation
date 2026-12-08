@@ -129,6 +129,11 @@ export function ReportScreen() {
               <i style={{ width: `${Math.min(100, (bill.daysCovered / Math.max(1, bill.cycleDays)) * 100)}%` }} />
             </span>
           )}
+          {bill && steps === 0 && (
+            <small className="cycle-day">
+              Day {bill.daysCovered} of {bill.cycleDays}
+            </small>
+          )}
         </div>
         <button type="button" onClick={() => setBack(String(steps - 1))} disabled={steps === 0} aria-label="Next billing cycle">
           ›
@@ -142,28 +147,37 @@ export function ReportScreen() {
       {loading && !report && <LoadingCards label="Loading billing cycle" />}
       {report && bill && (
         <div style={{ opacity: loading ? 0.6 : 1 }}>
-          <div className="bill-hero">
-            <span>{bill.current ? 'Current bill' : 'Bill'}</span>
-            <strong>{rupees(bill.currentBill)}</strong>
-            <small>
-              {number(bill.gridKwh)} grid units
-              {bill.rate !== null ? ` · Rs ${bill.rate.toFixed(0)} per unit incl. taxes` : ''}
-              {bill.current && bill.projectedBill !== null ? ` · on pace for ${rupees(bill.projectedBill)}` : ''}
-            </small>
+          <div className="bill-top">
+            <div className="bill-hero">
+              <span>{bill.current ? 'Current bill' : 'Bill'}</span>
+              <strong>{rupees(bill.currentBill)}</strong>
+              <small>
+                {number(bill.gridKwh)} grid units
+                {bill.rate !== null ? ` · Rs ${bill.rate.toFixed(0)} per unit incl. taxes` : ''}
+              </small>
+              {bill.current && bill.projectedBill !== null && (
+                <em>On pace for {rupees(bill.projectedBill)} by the end of the cycle</em>
+              )}
+            </div>
+            <div className="bill-saving">
+              <span>{bill.current ? 'Saved by solar so far' : 'Saved by solar'}</span>
+              <strong>{rupees(bill.savings)}</strong>
+              <small>Bill without solar minus your current bill</small>
+              {bill.billWithoutSolar != null && bill.currentBill != null && bill.billWithoutSolar > 0 && (
+                <div className="bill-compare" role="img" aria-label="Current bill compared with the bill without solar">
+                  <i style={{ width: `${Math.min(100, (bill.currentBill / bill.billWithoutSolar) * 100)}%` }} />
+                </div>
+              )}
+            </div>
           </div>
           <div className="bill-stats">
             <div>
-              <span>Estimated bill</span>
+              <span>Bill without solar</span>
               <strong>{rupees(bill.billWithoutSolar)}</strong>
               <small>
-                without solar · {number((bill.gridKwh ?? 0) + (bill.solarKwh ?? 0))} units
+                {number((bill.gridKwh ?? 0) + (bill.solarKwh ?? 0))} units
                 {bill.rateWithoutSolar != null ? ` at Rs ${Number(bill.rateWithoutSolar).toFixed(0)}` : ''}
               </small>
-            </div>
-            <div>
-              <span>{bill.current ? 'Saved so far' : 'Saved'}</span>
-              <strong>{rupees(bill.savings)}</strong>
-              <small>estimated − current</small>
             </div>
             <div>
               <span>Saved to date</span>
@@ -173,8 +187,13 @@ export function ReportScreen() {
               </small>
             </div>
             <div>
-              <span>From grid</span>
+              <span>From the grid</span>
               <strong>{number(bill.gridKwh)}</strong>
+              <small>units</small>
+            </div>
+            <div>
+              <span>From solar</span>
+              <strong>{number(bill.solarKwh)}</strong>
               <small>units</small>
             </div>
           </div>
