@@ -20,7 +20,7 @@ import {
 import { ArrowLeft, Expand } from 'lucide-react';
 import { useUrlState } from '@/hooks/use-app-navigation';
 import { readJson, foregroundPoll, cachedJson } from '@/lib/client-data';
-import { Activity, CalendarDays, CloudOff, Grid3X3, SunMedium, TrendingUp } from 'lucide-react';
+import { Activity, CloudOff, Grid3X3, SunMedium, TrendingUp } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { useOffline } from './mobile-support';
@@ -31,7 +31,6 @@ import type { Settings } from '@/lib/settings';
 import { BatteryHealth, BatteryPeriod } from './battery-health';
 import { ChartAlternative, LoadingCards, EmptyState } from './presentation';
 import { chartTooltip as tooltipStyle, chartTick as tick, tooltipTrigger } from '@/lib/chart-theme';
-import { CostsHero } from '@/components/energy/costs-hero';
 import { StatusHero } from '@/components/energy/status-hero';
 import { ENERGY_TABS, ENERGY_TAB_LABELS, legacyEnergyTab, type EnergyTab } from '@/lib/energy-tabs';
 import { solarBucketVerdict, todayVerdict } from '@/lib/energy-insights';
@@ -48,7 +47,7 @@ import { SolarStats } from './energy/solar-stats';
 import { HourHeatmap } from './energy/hour-heatmap';
 import { GridHealth } from './energy/grid-health';
 import { BatteryInsights, InverterStrain } from './energy/battery-insights';
-import { BillOutlook, Baseload, SolarYield } from './energy/cost-insights';
+import { Baseload, SolarYield } from './energy/cost-insights';
 import { estimatedRate } from '@/lib/tariff';
 import { SelfSufficiencyTrend } from './energy/self-sufficiency';
 import { BestWorstDays } from './energy/best-worst-days';
@@ -822,135 +821,6 @@ function PerformanceReports({
     </section>
   );
 }
-function BillingSavings({ reports, settings }: { reports: ReportsSnapshot | null; settings: Settings }) {
-  const [savingsCycle, setSavingsCycle] = useUrlState('billingCycle', 'current'),
-    savings =
-      savingsCycle === 'current'
-        ? reports?.savings
-        : (reports?.previousCycles?.find((c) => c.from === savingsCycle) ?? reports?.savings);
-  const dateLabel = (date: string | undefined) =>
-    date
-      ? new Date(date + 'T12:00:00Z').toLocaleDateString('en-PK', { day: 'numeric', month: 'short', year: 'numeric' })
-      : '—';
-  const direct = savings?.cycles.length ? savings.cycles.reduce((sum, cycle) => sum + cycle.directSolarKwh, 0) : null,
-    grid = savings?.cycles.length ? savings.cycles.reduce((sum, cycle) => sum + cycle.gridKwh, 0) : null;
-  const breakdown: Array<{ label: string; value: number | null | undefined; note: string }> = [
-    { label: 'Energy charges', value: savings?.energy, note: 'Avoided electricity cost' },
-    { label: 'GST', value: savings?.gst, note: '18% of taxable charges' },
-    {
-      label: 'Electricity duty',
-      value: settings.tariffSettings.dutyPercent === null ? null : savings?.duty,
-      note:
-        settings.tariffSettings.dutyPercent === null
-          ? 'Not configured'
-          : settings.tariffSettings.dutyPercent + '% of energy charges',
-    },
-    {
-      label: 'Income tax',
-      value: settings.tariffSettings.taxStatus === 'unknown' ? null : savings?.income,
-      note: settings.tariffSettings.taxStatus === 'unknown' ? 'Tax status unknown' : 'Conditional on bill and status',
-    },
-    { label: 'Financing surcharge', value: savings?.surcharge, note: 'Variable surcharge savings' },
-    { label: 'Fuel & quarterly adjustments', value: savings?.adjustments, note: 'Cycle-specific adjustments' },
-  ];
-  return (
-    <Card className="daily-report-card savings-card billing-savings-panel">
-      <div className="billing-header">
-        <div className="billing-title">
-          <span className="billing-icon">
-            <CalendarDays size={21} />
-          </span>
-          <div>
-            <h3>Billing cycle</h3>
-            <p>
-              {dateLabel(savings?.from)} <span>–</span> {dateLabel(savings?.to)}
-            </p>
-          </div>
-        </div>
-        <div className="billing-cycle-picker">
-          <label>
-            View period
-            <select
-              aria-label="Savings billing period"
-              value={savingsCycle}
-              onChange={(event) => setSavingsCycle(event.target.value)}
-            >
-              <option value="current">Current cycle</option>
-              {reports?.previousCycles?.map((cycle) => (
-                <option key={cycle.from} value={cycle.from}>
-                  {dateLabel(cycle.from)} – {dateLabel(cycle.to)}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-      </div>
-      <div className="billing-content">
-        <div className="billing-total">
-          <div className="billing-total-label">
-            <TrendingUp size={18} />
-            <span>Direct solar savings</span>
-          </div>
-          {savings?.total == null ? (
-            <p className="billing-empty">
-              No savings estimate yet. It appears once solar and grid energy have been recorded for this billing cycle.
-            </p>
-          ) : (
-            <>
-              <strong>
-                <small>Rs</small> {format(savings.total, 0)}
-              </strong>
-              <span className="billing-estimate">
-                {savings.provisional ? 'Provisional estimate' : 'Estimated savings'}
-              </span>
-            </>
-          )}
-          <div className="billing-energy">
-            <div>
-              <span>Direct solar used</span>
-              <strong>
-                {format(direct, 1)} <small>kWh</small>
-              </strong>
-            </div>
-            <div>
-              <span>Grid imported</span>
-              <strong>
-                {format(grid, 1)} <small>kWh</small>
-              </strong>
-            </div>
-          </div>
-        </div>
-        <div className="billing-breakdown" aria-label="Savings breakdown">
-          {breakdown.map((item) => (
-            <div className={item.value == null ? 'unconfigured' : ''} key={item.label}>
-              <span>{item.label}</span>
-              <strong>{item.value == null ? '—' : 'Rs ' + format(item.value, 0)}</strong>
-              <small>{item.note}</small>
-            </div>
-          ))}
-        </div>
-      </div>
-      <details className="billing-assumptions">
-        <summary>Calculation details</summary>
-        {!reports?.previousCycles?.length && (
-          <p className="report-footnote">
-            Previous billing cycles appear here when measurement history is available. Background backfill recovers
-            earlier records.
-          </p>
-        )}
-        {savings?.assumptions.map((note) => (
-          <p className="report-footnote" key={note}>
-            {note}
-          </p>
-        ))}
-        <p className="report-footnote">
-          IESCO unprotected slabs · {savings?.tariff.notification ?? 'SRO 279(I)/2026'}. Savings compare grid imports
-          with imports plus estimated direct solar energy, per billing cycle. Fixed fees are excluded.
-        </p>
-      </details>
-    </Card>
-  );
-}
 function BatteryPerformance({
   reports,
   settings,
@@ -982,7 +852,6 @@ const PAGE_VIEWS: Partial<Record<EnergyTab, ReadonlyArray<readonly [string, stri
   ],
   costs: [
     ['bill', 'Bill'],
-    ['devices', 'Devices'],
     ['usage', 'Usage'],
   ],
 };
@@ -1230,37 +1099,17 @@ export function SolarDashboard({
         )}
         {tab === 'costs' && (
           <>
-            {reports && (
-              <CostsHero
-                gridKwh={
-                  reports.savings.cycles.length ? reports.savings.cycles.reduce((n, c) => n + c.gridKwh, 0) : null
-                }
-                from={reports.savings.from}
-                savedRs={reports.savings.total}
-              />
-            )}
             {viewTabs}
-            {reports && view === 'bill' && (
-              <>
-                <BillOutlook
-                  gridKwh={
-                    reports.savings.cycles.length ? reports.savings.cycles.reduce((n, c) => n + c.gridKwh, 0) : null
-                  }
-                  from={reports.savings.from}
-                />
-                <BillingSavings reports={reports} settings={settings} />
-              </>
+            {view === 'bill' && (
+              <Suspense fallback={<LoadingCards label="Loading billing cycle" />}>
+                <ReportScreen />
+              </Suspense>
             )}
             {reports && view === 'usage' && (
               <>
                 <Baseload rate={estimatedRate(reports.savings.cycles.reduce((n, c) => n + c.gridKwh, 0))} />
                 <SolarYield buckets={reports.calendar} />
               </>
-            )}
-            {view === 'devices' && (
-              <Suspense fallback={<LoadingCards label="Loading appliance report" />}>
-                <ReportScreen />
-              </Suspense>
             )}
           </>
         )}
