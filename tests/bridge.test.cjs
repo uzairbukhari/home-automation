@@ -1,0 +1,30 @@
+/* eslint-disable @typescript-eslint/no-require-imports */
+const test=require('node:test'),assert=require('node:assert/strict');
+const {env,database}=require('./helpers.cjs');
+test('PI30 queries have the documented CRC and only read commands are allowed',async()=>{
+  const {buildQuery,parseQpigs,parseReply}=await import('../bridge/pi30.mjs');
+  assert.equal(buildQuery('QPIGS').toString('hex'),'5150494753b7a90d');
+  assert.equal(buildQuery('QPI').toString('hex'),'515049beac0d');
+  assert.equal(buildQuery('QMOD').length,7);
+  assert.throws(()=>buildQuery('POP00'),/only read queries/);
+  const raw='(230.0 50.0 230.0 50.0 0575 0503 010 380 27.00 000 100 0033 00.0 000.0 00.00 00000 10010110 00 00 00000 010';
+  const reply=parseReply(Buffer.concat([Buffer.from(raw+'\0\0'),Buffer.from([0x0d])]));
+  const data=parseQpigs(reply);
+  assert.equal(data.gridVoltage,230);assert.equal(data.batteryVoltage,27);assert.equal(data.batteryCapacity,100);assert.equal(data.outputActivePower,503);
+});
+test('Eybond frames round-trip and split across chunks',async()=>{
+  const {encode,decode}=await import('../bridge/eybond.mjs');
+  const a=encode({tid:1,devcode:0x1234,fc:4,payload:Buffer.from('hello')}),b=encode({tid:2,devcode:0x1234,fc:1});
+  const joined=Buffer.concat([a,b]),first=decode(joined.subarray(0,10)),second=decode(Buffer.concat([first.rest,joined.subarray(10)]));
+  assert.equal(first.frames.length,0);assert.equal(second.frames.length,2);assert.equal(second.frames[0].payload.toString(),'hello');assert.equal(second.frames[1].fc,1);
+});
+test('live push needs the secret and keeps only the newest reading',async()=>{
+  database();env.LIVE_PUSH_SECRET='s3cret';
+  const {POST}=require('../app/api/live/push/route.ts'),{readLiveReading}=require('../lib/live-reading.ts');
+  const call=(secret,body)=>POST(new Request('http://x/api/live/push',{method:'POST',headers:secret?{'x-live-secret':secret}:{},body:JSON.stringify(body)}));
+  assert.equal((await call(null,{data:{}})).status,401);assert.equal((await call('wrong',{data:{}})).status,401);
+  assert.equal((await call('s3cret',{})).status,400);
+  assert.equal((await call('s3cret',{qpigs:'a',data:{batteryCapacity:50}})).status,200);
+  assert.equal((await call('s3cret',{qpigs:'b',data:{batteryCapacity:51}})).status,200);
+  assert.equal((await readLiveReading()).data.batteryCapacity,51);
+});
