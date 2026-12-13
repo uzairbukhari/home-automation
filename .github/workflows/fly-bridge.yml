@@ -1,0 +1,33 @@
+name: Deploy inverter bridge
+# Deploys bridge/ to Fly.io. One-time setup (app, IP, secrets): docs/local-bridge.md.
+on:
+  push:
+    branches: [main]
+    paths: ['bridge/**', '.github/workflows/fly-bridge.yml']
+  workflow_dispatch:
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    if: ${{ vars.FLY_BRIDGE_ENABLED == 'true' || github.event_name == 'workflow_dispatch' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+      - name: Create app, IP and secrets (first run only)
+        working-directory: bridge
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+          LIVE_PUSH_SECRET: ${{ secrets.LIVE_PUSH_SECRET }}
+        run: |
+          flyctl apps list | grep -q photon-inverter-bridge || flyctl apps create photon-inverter-bridge
+          flyctl ips list -a photon-inverter-bridge | grep -q v4 || flyctl ips allocate-v4 -a photon-inverter-bridge --yes
+          flyctl secrets set -a photon-inverter-bridge LIVE_PUSH_SECRET="$LIVE_PUSH_SECRET"
+      - name: Deploy
+        working-directory: bridge
+        run: flyctl deploy --remote-only --ha=false
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+      - name: Show IP
+        working-directory: bridge
+        run: flyctl ips list -a photon-inverter-bridge
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}

@@ -1,0 +1,61 @@
+// Photon bridge: the Eybond Wi-Fi logger connects here instead of the cloud; the bridge asks the inverter for live readings
+// (read-only) and pushes them to the Photon app. No dependencies. Settings: see docs/local-bridge.md.
+import net from 'node:net';
+import { buildQuery, parseReply, parseQpigs } from './pi30.mjs';
+import { encode, decode, FC } from './eybond.mjs';
+
+const PORT = Number(process.env.PORT || 8899), APP_URL = (process.env.APP_URL || '').replace(/\/$/, ''), SECRET = process.env.LIVE_PUSH_SECRET || '';
+const POLL_MS = Number(process.env.POLL_MS || 5000), PUSH_MS = Number(process.env.PUSH_MS || 15000), DEBUG = process.env.BRIDGE_DEBUG === '1';
+const ALLOWED_IPS = (process.env.ALLOWED_IPS || '').split(',').map(s => s.trim()).filter(Boolean);
+const log = (...a) => console.log(new Date().toISOString(), ...a);
+const hex = b => Buffer.from(b).toString('hex').match(/../g)?.join(' ') ?? '';
+
+let lastPush = 0;
+async function push(body) {
+  if (!APP_URL || !SECRET) return;
+  try {
+    const res = await fetch(`${APP_URL}/api/live/push`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-live-secret': SECRET }, body: JSON.stringify(body), signal: AbortSignal.timeout(8000) });
+    if (!res.ok) log('push failed', res.status);
+  } catch (error) { log('push error', String(error)); }
+}
+
+net.createServer(socket => {
+  const peer = socket.remoteAddress?.replace('::ffff:', '') ?? '';
+  if (ALLOWED_IPS.length && !ALLOWED_IPS.includes(peer)) { log('rejected', peer); socket.destroy(); return; }
+  log('logger connected', peer);
+  let buffer = Buffer.alloc(0), tid = 1, devcode = 0, pending = null, timer = null, protocolChecked = false;
+
+  const ask = command => {
+    if (pending) return;
+    const payload = buildQuery(command);
+    pending = { command, at: Date.now() };
+    const frame = encode({ tid: tid++, devcode, fc: FC.FORWARD, payload });
+    if (DEBUG) log('send', command, hex(frame));
+    socket.write(frame);
+  };
+  const next = () => { if (pending && Date.now() - pending.at > 4000) pending = null; if (!pending) ask(protocolChecked ? 'QPIGS' : 'QPI'); };
+
+  socket.on('data', chunk => {
+    buffer = Buffer.concat([buffer, chunk]);
+    if (DEBUG) log('recv raw', hex(chunk));
+    const { frames, rest } = decode(buffer); buffer = rest;
+    for (const frame of frames) {
+      devcode = frame.devcode;
+      if (frame.fc === FC.HEARTBEAT) {
+        const now = new Date(), t = Buffer.from([now.getUTCFullYear() - 2000, now.getUTCMonth() + 1, now.getUTCDate(), now.getUTCHours(), now.getUTCMinutes(), now.getUTCSeconds()]);
+        socket.write(encode({ tid: frame.tid, devcode, addr: frame.addr, fc: FC.HEARTBEAT, payload: t }));
+        if (DEBUG) log('heartbeat', hex(frame.payload));
+        if (!timer) { timer = setInterval(next, POLL_MS); next(); }
+      } else if (frame.fc === FC.FORWARD && pending) {
+        const reply = parseReply(frame.payload), command = pending.command; pending = null;
+        if (DEBUG) log('reply', command, reply ?? hex(frame.payload));
+        if (reply === null) continue;
+        if (command === 'QPI') { protocolChecked = true; log('inverter protocol', reply); continue; }
+        const data = parseQpigs(reply);
+        if (data && Date.now() - lastPush >= PUSH_MS) { lastPush = Date.now(); push({ at: new Date().toISOString(), qpigs: reply, data }); }
+      } else if (DEBUG) log('other frame fc', frame.fc, hex(frame.payload));
+    }
+  });
+  socket.on('error', error => log('socket error', error.code || String(error)));
+  socket.on('close', () => { clearInterval(timer); log('logger disconnected'); });
+}).listen(PORT, () => log('bridge listening on', PORT));
