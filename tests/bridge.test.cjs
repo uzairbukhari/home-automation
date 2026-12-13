@@ -1,6 +1,5 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 const test=require('node:test'),assert=require('node:assert/strict');
-const {env,database}=require('./helpers.cjs');
 test('PI30 queries have the documented CRC and only read commands are allowed',async()=>{
   const {buildQuery,parseQpigs,parseReply}=await import('../bridge/pi30.mjs');
   assert.equal(buildQuery('QPIGS').toString('hex'),'5150494753b7a90d');
