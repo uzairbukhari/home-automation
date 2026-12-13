@@ -25,8 +25,16 @@ export async function reserveProviderRequest(provider:ProviderId,purpose:string,
   // History is already capped per day (TUYA_HISTORY_DAILY_CALLS), so it may use the whole discretionary share rather than a slice of the pacing line; otherwise live collection can starve it and billing loses days.
   const limit=priority?available:purpose==='history'?discretionary:paced;
   // The month's calls are counted once, when its budget row does not exist yet; the range (not substr) lets the timestamp index serve it.
-  const next=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth()+1,1)).toISOString();
+  const next=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth()+1,1)).toISOString(),historyKey=provider+':history';
   await appDb().prepare('INSERT OR IGNORE INTO provider_budget(provider,period,used) SELECT ?,?,(SELECT COUNT(*) FROM provider_requests WHERE provider=? AND timestamp>=? AND timestamp<?) WHERE NOT EXISTS (SELECT 1 FROM provider_budget WHERE provider=? AND period=?)').bind(provider,month,provider,month+'-01',next,provider,month).run();
-  const row=await appDb().prepare('UPDATE provider_budget SET used=used+1 WHERE provider=? AND period=? AND used<? RETURNING used').bind(provider,month,limit).first();
+  // History calls are tracked in their own row so the pacing line below measures live collection only: history backfill (up to TUYA_HISTORY_DAILY_CALLS a day, front-loaded) must not eat the live share and stall collection mid-month.
+  await appDb().prepare("INSERT OR IGNORE INTO provider_budget(provider,period,used) SELECT ?,?,(SELECT COUNT(*) FROM provider_requests WHERE provider=? AND purpose='history' AND timestamp>=? AND timestamp<?) WHERE NOT EXISTS (SELECT 1 FROM provider_budget WHERE provider=? AND period=?)").bind(historyKey,month,provider,month+'-01',next,historyKey,month).run();
+  if(purpose==='history'){
+    const row=await appDb().prepare('UPDATE provider_budget SET used=used+1 WHERE provider=? AND period=? AND used<? RETURNING used').bind(provider,month,limit).first();
+    if(!row)throw new Error('Provider request budget reached; waiting for the next allowance window.');
+    await appDb().prepare('UPDATE provider_budget SET used=used+1 WHERE provider=? AND period=?').bind(historyKey,month).run();
+    return;
+  }
+  const row=await appDb().prepare('UPDATE provider_budget SET used=used+1 WHERE provider=? AND period=? AND used-(SELECT used FROM provider_budget WHERE provider=? AND period=?)<? RETURNING used').bind(provider,month,historyKey,month,limit).first();
   if(!row)throw new Error('Provider request budget reached; waiting for the next allowance window.');
 }
