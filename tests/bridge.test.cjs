@@ -131,3 +131,13 @@ test('live interval setting is stored, validated and served to the bridge',async
   const ok=await GET(new Request('http://x/api/live/config',{headers:{'x-live-secret':'s3cret'}}));
   assert.equal((await ok.json()).intervalSec,30);
 });
+test('fresh bridge readings overlay the DessMonitor snapshot',()=>{
+  const {overlayLive}=require('../lib/live-overlay.ts');
+  const snap={updatedAt:'2026-12-13T13:00:00.000Z',readings:[{entityId:'x',metric:'battery_soc',value:80,unit:'%',sourceTimestamp:'a',quality:'stale'},{entityId:'x',metric:'solar_today',value:9,unit:'kWh',sourceTimestamp:'a',quality:'good'}]};
+  const now=Date.parse('2026-12-13T13:02:00.000Z'),live={at:'2026-12-13T13:01:30.000Z',qpigs:'',data:{batteryCapacity:78,pvPower:0}};
+  const out=overlayLive(snap,live,now);
+  assert.equal(out.readings[0].value,78);assert.equal(out.readings[0].quality,'good');assert.equal(out.readings[1].value,9);assert.equal(out.updatedAt,live.at);
+  assert.equal(overlayLive(snap,{...live,at:'2026-12-13T12:50:00.000Z'},now),null);
+  assert.equal(overlayLive(snap,{...live,at:'2026-12-13T12:59:00.000Z'},Date.parse('2026-12-13T12:59:30.000Z')),null);
+  assert.equal(overlayLive(snap,null,now),null);
+});

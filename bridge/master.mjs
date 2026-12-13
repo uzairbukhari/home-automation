@@ -22,7 +22,7 @@ export function parseReads(raw) {
   const out = {};
   if (raw.HGRID) { const g = f('HGRID'); Object.assign(out, { gridVoltage: n(g[0]), gridFrequency: n(g[1]) }); }
   if (raw.HOP) { const o = f('HOP'); Object.assign(out, { outputVoltage: n(o[0]), outputFrequency: n(o[1]), outputApparentPower: n(o[2]), outputActivePower: n(o[3]), loadPercent: n(o[4]) }); }
-  if (raw.HBAT) { const b = f('HBAT'); Object.assign(out, { batteryVoltage: n(b[1]), batteryCapacity: n(b[2]) }); }
+  if (raw.HBAT) { const b = f('HBAT'); Object.assign(out, { batteryVoltage: n(b[1]), batteryCapacity: n(b[2]), batteryChargeCurrent: n(b[3]), batteryDischargeCurrent: n(b[4]) }); }
   if (raw.HPV) { const p = f('HPV'); Object.assign(out, { pvVoltage: n(p[0]), pvCurrent: n(p[1]), pvPower: n(p[2]) }); }
   return out;
 }
