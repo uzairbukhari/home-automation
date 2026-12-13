@@ -1,12 +1,14 @@
 // Photon bridge: the Eybond Wi-Fi logger connects here instead of the cloud; the bridge asks the inverter for live readings
-// (read-only) and pushes them to the Photon app. No dependencies. Settings: see docs/local-bridge.md.
+// (read-only) and streams them to phones that are watching Live (nothing is stored). No dependencies. Settings: see docs/local-bridge.md.
 import net from 'node:net';
+import http from 'node:http';
+import { createLiveHub } from './live.mjs';
 import { buildQuery, parseReply, parseQpigs } from './pi30.mjs';
 import { encode, decode, FC } from './eybond.mjs';
 import { relay } from './relay.mjs';
 import { runMaster } from './master.mjs';
 
-const PORT = Number(process.env.PORT || 8899), APP_URL = (process.env.APP_URL || '').replace(/\/$/, ''), SECRET = process.env.LIVE_PUSH_SECRET || '';
+const PORT = Number(process.env.PORT || 8899), SECRET = process.env.LIVE_PUSH_SECRET || '';
 const POLL_MS = Number(process.env.POLL_MS || 5000), PUSH_MS = Number(process.env.PUSH_MS || 15000), DEBUG = process.env.BRIDGE_DEBUG === '1';
 // BRIDGE_MODE=relay (default): forward the logger to the vendor cloud and only log. BRIDGE_MODE=active: also answer and query the inverter locally (needs the cloud to be bypassed).
 const MODE = process.env.BRIDGE_MODE || 'relay', [UP_HOST, UP_PORT] = (process.env.UPSTREAM || 'vip1.eybond.com:502').split(':');
@@ -14,32 +16,19 @@ const ALLOWED_IPS = (process.env.ALLOWED_IPS || '').split(',').map(s => s.trim()
 const log = (...a) => console.log(new Date().toISOString(), ...a);
 const hex = b => Buffer.from(b).toString('hex').match(/../g)?.join(' ') ?? '';
 
-let lastPush = 0;
-async function push(body) {
-  if (!APP_URL || !SECRET) return;
-  try {
-    const res = await fetch(`${APP_URL}/api/live/push`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-live-secret': SECRET }, body: JSON.stringify(body), signal: AbortSignal.timeout(8000) });
-    if (!res.ok) log('push failed', res.status); else log('pushed reading', Object.keys(body.data?.raw ?? {}).join(','));
-  } catch (error) { log('push error', String(error)); }
-}
-
-// Fast-readings interval (seconds, 0 = off) set in the Photon app; the bridge asks for it every 30 s and falls back to off.
-let intervalSec = 0;
-async function refreshConfig() {
-  if (!APP_URL || !SECRET) return;
-  try {
-    const res = await fetch(`${APP_URL}/api/live/config`, { headers: { 'x-live-secret': SECRET }, signal: AbortSignal.timeout(8000) });
-    if (res.ok) { const next = Number((await res.json()).intervalSec) || 0; if (next !== intervalSec) log('fast readings interval', next); intervalSec = next; }
-  } catch (error) { log('config error', String(error)); }
-}
-if (MODE === 'relay') { refreshConfig(); setInterval(refreshConfig, 30000).unref(); }
-
+// Live view hub: readings go straight to watching phones (no database). The relay reads the inverter only while someone watches.
+const hub = createLiveHub({ secret: SECRET, log });
+const IDLE_HANGUP_MS = Number(process.env.IDLE_HANGUP_MS || 30000), LIVE_PORT = Number(process.env.LIVE_PORT || 8080);
+http.createServer(hub.handler).listen(LIVE_PORT, () => log('live view listening on', LIVE_PORT));
+let current = null;
+// Nobody watching for a while: let go of the logger, which then returns to the vendor cloud by itself.
+setInterval(() => { const idle = hub.idleSince(); if (current && idle && Date.now() - idle > IDLE_HANGUP_MS) { log('nobody watching, releasing the logger'); current.close('nobody watching'); } }, 5000).unref();
 net.createServer(socket => {
   const peer = socket.remoteAddress?.replace('::ffff:', '') ?? '';
   if (ALLOWED_IPS.length && !ALLOWED_IPS.includes(peer)) { log('rejected', peer); socket.destroy(); return; }
   log('logger connected', peer, MODE);
-  if (MODE === 'master') { runMaster(socket, { log, push, pollMs: POLL_MS, pushMs: PUSH_MS, maxSeconds: Number(process.env.MASTER_MAX_SECONDS || 420) }); return; }
-  if (MODE === 'relay') { relay(socket, { host: UP_HOST, port: Number(UP_PORT || 502), log, blockParams: (process.env.BLOCK_PARAMS || '').split(',').map(Number).filter(n => n > 0), probeParams: (process.env.PROBE_PARAMS || '').split(',').map(Number).filter(n => n > 0), fast: intervalSec > 0 ? { intervalMs: () => intervalSec * 1000, push } : null }); return; }
+  if (MODE === 'master') { runMaster(socket, { log, push: r => hub.broadcast(r), pollMs: POLL_MS, pushMs: PUSH_MS, maxSeconds: Number(process.env.MASTER_MAX_SECONDS || 420) }); return; }
+  if (MODE === 'relay') { current = relay(socket, { host: UP_HOST, port: Number(UP_PORT || 502), log, blockParams: (process.env.BLOCK_PARAMS || '').split(',').map(Number).filter(n => n > 0), probeParams: (process.env.PROBE_PARAMS || '').split(',').map(Number).filter(n => n > 0), fast: { intervalMs: () => (hub.viewers() > 0 ? 1500 : 0), push: r => hub.broadcast(r) }, onClose: () => { current = null; hub.setLogger(false); } }); hub.setLogger(true); return; }
   let buffer = Buffer.alloc(0), tid = 1, devcode = 0, pending = null, timer = null, protocolChecked = false;
 
   const ask = command => {

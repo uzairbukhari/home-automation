@@ -55,8 +55,6 @@ data class SolarLatest(
     val updatedAt: String? = null,
     val stale: Boolean = false,
     val today: DayToday? = null,
-    /** Set while fresh readings come from the home bridge: the update interval in seconds. */
-    val liveSeconds: Int? = null,
 ) {
     fun value(metric: String): Double? = readings.firstOrNull { it.metric == metric }?.value
 

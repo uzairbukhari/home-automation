@@ -35,6 +35,7 @@ data class OverviewState(
 )
 
 class OverviewViewModel(private val graph: Graph) : ViewModel() {
+    val live = LiveStream(graph, viewModelScope)
     private val _state = MutableStateFlow(OverviewState())
     val state: StateFlow<OverviewState> = _state.asStateFlow()
 
@@ -111,6 +112,11 @@ class OverviewViewModel(private val graph: Graph) : ViewModel() {
             _state.update { it.copy(notice = notice) }
             load(pull = true)
         }
+    }
+
+    override fun onCleared() {
+        live.stop()
+        super.onCleared()
     }
 
     fun dismissNotice() {

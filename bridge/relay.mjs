@@ -6,7 +6,7 @@ import { createFastReader, isFastTid } from './fast.mjs';
 
 const hex = b => Buffer.from(b).toString('hex').match(/../g)?.join(' ') ?? '';
 
-export function relay(logger, { host, port, log, maxLogged = 400, blockParams = [], probeParams = [], fast = null }) {
+export function relay(logger, { host, port, log, maxLogged = 400, blockParams = [], probeParams = [], fast = null, onClose = null }) {
   const peer = logger.remoteAddress?.replace('::ffff:', '') ?? '';
   const upstream = net.connect({ host, port });
   let toCloud = Buffer.alloc(0), toLogger = Buffer.alloc(0), logged = 0, upOpen = false, queued = [];
@@ -64,9 +64,10 @@ export function relay(logger, { host, port, log, maxLogged = 400, blockParams = 
   upstream.on('end', () => log('cloud sent FIN (closed politely)'));
   logger.on('timeout', () => log('logger socket timeout'));
   // Closing either side closes the other: the logger redials by itself and starts a fresh pair.
-  const end = why => { log('relay closed', why, JSON.stringify({ ...stats, seconds: Math.round((Date.now() - startedAt) / 1000) })); clearInterval(ticker); logger.destroy(); upstream.destroy(); };
+  let closed = false;
+  const end = why => { if (closed) return; closed = true; onClose?.(); log('relay closed', why, JSON.stringify({ ...stats, seconds: Math.round((Date.now() - startedAt) / 1000) })); clearInterval(ticker); logger.destroy(); upstream.destroy(); };
   logger.on('error', e => end(`logger ${e.code || e}`)); upstream.on('error', e => end(`upstream ${e.code || e}`));
   logger.on('close', () => end('logger closed')); upstream.on('close', () => end('upstream closed'));
   log('relay started for', peer);
-  return stats;
+  return { stats, close: why => end(why) };
 }

@@ -24,6 +24,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.ui.platform.LocalContext
+import com.uzairbukhari.photon.data.withLive
+import com.uzairbukhari.photon.work.HomeLink
+import kotlinx.coroutines.awaitCancellation
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.heightIn
 import com.uzairbukhari.photon.data.AppSettings
@@ -73,6 +79,8 @@ fun OverviewScreen(
     onOpenAutomations: () -> Unit, onMessage: (String) -> Unit = {},
 ) {
     val state by model.state.collectAsStateWithLifecycle()
+    val live by model.live.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     var showConnections by rememberSaveable { mutableStateOf(false) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     // Reload on open, then shortly after each expected 5-minute collection while the screen is visible.
@@ -80,9 +88,15 @@ fun OverviewScreen(
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
                 model.load()
-                val live = model.state.value.latest?.liveSeconds
-                delay(if (live != null && live > 0) maxOf(10_000L, live * 1000L) else nextPollDelayMs(parseInstant(model.state.value.latest?.updatedAt)))
+                delay(nextPollDelayMs(parseInstant(model.state.value.latest?.updatedAt)))
             }
+        }
+    }
+
+    // Live view ends the moment this screen leaves the foreground (another app, screen off, another tab).
+    LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            try { awaitCancellation() } finally { model.live.stop() }
         }
     }
 
@@ -113,30 +127,46 @@ fun OverviewScreen(
             Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Header(state, onRefresh = model::refreshFromInverter, onToggleConnections = { showConnections = !showConnections })
+            Header(
+                state, live, onRefresh = model::refreshFromInverter, onToggleConnections = { showConnections = !showConnections },
+                onToggleLive = {
+                    if (live.on) model.live.stop()
+                    else if (HomeLink.wifi(context) == null) onMessage("Live values need your home Wi-Fi.")
+                    else model.live.start { HomeLink.wifi(context) }
+                },
+            )
             when {
                 state.loading -> Row(Modifier.fillMaxWidth().padding(48.dp), horizontalArrangement = Arrangement.Center) { CircularProgressIndicator() }
                 state.latest == null -> Banner(state.error ?: "No readings yet.", MaterialTheme.colorScheme.error)
-                else -> Content(state.latest!!, state, showConnections, scenarios, devices, wide, onOpenAutomations)
+                else -> {
+                    val values = live.values
+                    // Live readings replace the saved ones for display only; nothing is stored.
+                    if (live.on && values != null) Content(state.latest!!.withLive(values, live.atMillis), state.copy(offline = false), showConnections, scenarios, devices, wide, onOpenAutomations)
+                    else Content(state.latest!!, state, showConnections, scenarios, devices, wide, onOpenAutomations)
+                }
             }
         }
     }
 }
 
 @Composable
-private fun Header(state: OverviewState, onRefresh: () -> Unit, onToggleConnections: () -> Unit) {
+private fun Header(state: OverviewState, live: LiveUi, onRefresh: () -> Unit, onToggleConnections: () -> Unit, onToggleLive: () -> Unit) {
     val haptic = LocalHapticFeedback.current
     val observed = parseInstant(state.latest?.updatedAt)
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text("Home", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onBackground)
             val subtitle = when {
+                live.on && live.values != null -> "Live · updating every few seconds"
+                live.on -> live.message ?: "Connecting…"
                 state.offline -> "Offline · saved ${freshnessLabel(state.savedAtMillis).removePrefix("Updated ")}"
                 state.latest != null -> freshnessLabel(observed)
                 else -> ""
             }
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        if (live.on) FilledTonalButton(onClick = onToggleLive) { Text("Stop live") }
+        else OutlinedButton(onClick = onToggleLive) { Text("Live") }
         ConnectionChip(state.providers, onToggleConnections)
         IconButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.ContextClick); onRefresh() }, enabled = !state.refreshing) {
             Icon(Icons.Filled.Refresh, contentDescription = "Collect new readings now", tint = MaterialTheme.colorScheme.primary)

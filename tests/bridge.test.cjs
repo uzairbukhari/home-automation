@@ -18,16 +18,6 @@ test('Eybond frames round-trip and split across chunks',async()=>{
   const joined=Buffer.concat([a,b]),first=decode(joined.subarray(0,10)),second=decode(Buffer.concat([first.rest,joined.subarray(10)]));
   assert.equal(first.frames.length,0);assert.equal(second.frames.length,2);assert.equal(second.frames[0].payload.toString(),'hello');assert.equal(second.frames[1].fc,1);
 });
-test('live push needs the secret and keeps only the newest reading',async()=>{
-  database();env.LIVE_PUSH_SECRET='s3cret';
-  const {POST}=require('../app/api/live/push/route.ts'),{readLiveReading}=require('../lib/live-reading.ts');
-  const call=(secret,body)=>POST(new Request('http://x/api/live/push',{method:'POST',headers:secret?{'x-live-secret':secret}:{},body:JSON.stringify(body)}));
-  assert.equal((await call(null,{data:{}})).status,401);assert.equal((await call('wrong',{data:{}})).status,401);
-  assert.equal((await call('s3cret',{})).status,400);
-  assert.equal((await call('s3cret',{qpigs:'a',data:{batteryCapacity:50}})).status,200);
-  assert.equal((await call('s3cret',{qpigs:'b',data:{batteryCapacity:51}})).status,200);
-  assert.equal((await readLiveReading()).data.batteryCapacity,51);
-});
 test('relay forwards bytes both ways unchanged',async()=>{
   const net=require('node:net'),{relay}=await import('../bridge/relay.mjs'),{encode}=await import('../bridge/eybond.mjs');
   const cloudGot=[],loggerGot=[];
@@ -121,23 +111,27 @@ test('fast reader asks the inverter only when the cloud is idle and pushes parse
   assert.ok(during-before<=1);assert.equal(asked.length,during);
   logger.destroy();bridge.close();cloud.close();
 });
-test('live interval setting is stored, validated and served to the bridge',async()=>{
-  database();env.LIVE_PUSH_SECRET='s3cret';
-  const {readLiveInterval,saveLiveInterval}=require('../lib/live-reading.ts'),{GET}=require('../app/api/live/config/route.ts');
-  assert.equal(await readLiveInterval(),0);
-  await saveLiveInterval(30);assert.equal(await readLiveInterval(),30);
-  await assert.rejects(()=>saveLiveInterval(5));
-  assert.equal((await GET(new Request('http://x/api/live/config'))).status,401);
-  const ok=await GET(new Request('http://x/api/live/config',{headers:{'x-live-secret':'s3cret'}}));
-  assert.equal((await ok.json()).intervalSec,30);
+test('live passes are signed, expire, and match the server endpoint formula',async()=>{
+  const {makeTicket,verifyTicket}=await import('../bridge/live.mjs'),crypto=require('node:crypto');
+  const t=makeTicket('s3cret',1000,5000);
+  assert.ok(verifyTicket(t,'s3cret',2000));assert.ok(!verifyTicket(t,'other',2000));assert.ok(!verifyTicket(t,'s3cret',7000));
+  assert.ok(!verifyTicket('garbage','s3cret',2000));assert.ok(!verifyTicket(undefined,'s3cret',2000));
+  const exp=Date.now()+60000,mac=crypto.createHmac('sha256','s3cret').update(`live:${exp}`).digest('hex');
+  assert.ok(verifyTicket(`${exp}.${mac}`,'s3cret'));
 });
-test('fresh bridge readings overlay the DessMonitor snapshot',()=>{
-  const {overlayLive}=require('../lib/live-overlay.ts');
-  const snap={updatedAt:'2026-12-13T13:00:00.000Z',readings:[{entityId:'x',metric:'battery_soc',value:80,unit:'%',sourceTimestamp:'a',quality:'stale'},{entityId:'x',metric:'solar_today',value:9,unit:'kWh',sourceTimestamp:'a',quality:'good'}]};
-  const now=Date.parse('2026-12-13T13:02:00.000Z'),live={at:'2026-12-13T13:01:30.000Z',qpigs:'',data:{batteryCapacity:78,pvPower:0}};
-  const out=overlayLive(snap,live,now);
-  assert.equal(out.readings[0].value,78);assert.equal(out.readings[0].quality,'good');assert.equal(out.readings[1].value,9);assert.equal(out.updatedAt,live.at);
-  assert.equal(overlayLive(snap,{...live,at:'2026-12-13T12:50:00.000Z'},now),null);
-  assert.equal(overlayLive(snap,{...live,at:'2026-12-13T12:59:00.000Z'},Date.parse('2026-12-13T12:59:30.000Z')),null);
-  assert.equal(overlayLive(snap,null,now),null);
+test('live stream needs a pass, counts viewers and delivers readings',async()=>{
+  const http=require('node:http'),{createLiveHub,makeTicket}=await import('../bridge/live.mjs');
+  const hub=createLiveHub({secret:'s3cret',keepAliveMs:50}),server=http.createServer(hub.handler).listen(0);
+  await new Promise(r=>server.on('listening',r));const port=server.address().port;
+  const status=await new Promise(r=>http.get({port,path:'/live?ticket=bad'},res=>{res.resume();r(res.statusCode);}));
+  assert.equal(status,401);assert.equal(hub.viewers(),0);
+  const chunks=[];let req;
+  await new Promise(r=>{req=http.get({port,path:'/live?ticket='+makeTicket('s3cret')},res=>{res.on('data',d=>chunks.push(d.toString()));r();});});
+  await new Promise(r=>setTimeout(r,100));assert.equal(hub.viewers(),1);
+  hub.setLogger(true);hub.broadcast({at:'t',gridVoltage:225});
+  await new Promise(r=>setTimeout(r,150));
+  const text=chunks.join('');
+  assert.match(text,/event: status/);assert.match(text,/"logger":true/);assert.match(text,/event: reading\ndata: {"at":"t","gridVoltage":225}/);assert.match(text,/: ping/);
+  req.destroy();await new Promise(r=>setTimeout(r,150));assert.equal(hub.viewers(),0);assert.ok(hub.idleSince()>0);
+  server.close();
 });
