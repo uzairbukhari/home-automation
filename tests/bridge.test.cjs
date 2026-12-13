@@ -74,3 +74,25 @@ test('probe asks the logger a read-only question and keeps the answer away from 
   assert.equal(Buffer.concat(cloudGot).length,0);
   loggerSock.destroy();bridge.close();cloud.close();
 });
+test('master mode: heartbeat format, read-only commands, and parsing of real replies',async()=>{
+  const {command,heartbeat,parseReads}=await import('../bridge/master.mjs');
+  assert.equal(heartbeat(1,new Date(Date.UTC(2026,11,13,11,56,9))).toString('hex'),'0001000100 0a'.replace(' ','')+'ff011a0c0d0b38090023');
+  assert.equal(command('HOP').toString('hex'),'484f500d');
+  assert.throws(()=>command('PSDV'),/not an allowed read/);
+  const d=parseReads({HGRID:'(225.4 49.9 280 090',HOP:'(230.0 49.9 01055 01037 026 020',HBAT:'(02 025.8 084 000',HPV:'(060.1 00.0 00000 00000.0'});
+  assert.equal(d.gridVoltage,225.4);assert.equal(d.outputActivePower,1037);assert.equal(d.batteryVoltage,25.8);assert.equal(d.pvPower,0);
+});
+test('master mode talks to a fake logger and pushes readings',async()=>{
+  const net=require('node:net'),{runMaster}=await import('../bridge/master.mjs'),{encode,decode}=await import('../bridge/eybond.mjs');
+  const pushed=[],cmds=[];
+  const bridge=net.createServer(s=>runMaster(s,{log:()=>{},push:b=>pushed.push(b),pollMs:300,pushMs:0,maxSeconds:5})).listen(0);
+  await new Promise(r=>bridge.on('listening',r));
+  const logger=net.connect(bridge.address().port,'127.0.0.1');let buf=Buffer.alloc(0);
+  logger.on('data',d=>{buf=Buffer.concat([buf,d]);const {frames,rest}=decode(buf);buf=rest;for(const f of frames){
+    if(f.fc===1)logger.write(encode({tid:f.tid,devcode:258,addr:255,fc:1,payload:Buffer.from('I20000244889991584')}));
+    if(f.fc===4){const c=f.payload.toString().trim();cmds.push(c);logger.write(encode({tid:f.tid,devcode:1,addr:255,fc:4,payload:Buffer.from(`(${c==='HOP'?'230.0 49.9 01055 01037 026':'1 2 3 4 5'}\r`)}));}}});
+  await new Promise(r=>setTimeout(r,2500));
+  assert.ok(cmds.includes('HOP')&&cmds.includes('HPV'));assert.ok(cmds.every(c=>/^H[A-Z]+$/.test(c)));
+  assert.ok(pushed.length>=1);assert.equal(pushed[0].data.outputActivePower,1037);
+  logger.destroy();bridge.close();
+});
