@@ -39,6 +39,7 @@ class OverviewViewModel(private val graph: Graph) : ViewModel() {
     val state: StateFlow<OverviewState> = _state.asStateFlow()
 
     private var loadJob: Job? = null
+    private var loadStartedAt = 0L
     private var heatLoadedAt = 0L
 
     /**
@@ -47,9 +48,12 @@ class OverviewViewModel(private val graph: Graph) : ViewModel() {
      */
     fun load(pull: Boolean = false) {
         if (loadJob?.isActive == true) {
-            if (!pull) return
+            // A load still running after 20 s is stuck on a dead connection (common after the phone slept): replace it.
+            val stuck = System.currentTimeMillis() - loadStartedAt > 20_000L
+            if (!pull && !stuck) return
             loadJob?.cancel()
         }
+        loadStartedAt = System.currentTimeMillis()
         loadJob = viewModelScope.launch {
             if (pull) _state.update { it.copy(refreshing = true) }
             try {

@@ -52,6 +52,9 @@ class ApiClient(private val session: Session) {
         .readTimeout(60, TimeUnit.SECONDS) // inverter changes are read back before the server answers
         .build()
 
+    // Reads give up after 20 s and drop idle sockets, so a connection killed while the phone slept can't hang a screen.
+    private val readClient = http.newBuilder().callTimeout(20, TimeUnit.SECONDS).build()
+
     private fun url(path: String): HttpUrl {
         val base = session.serverUrl ?: throw ApiException(0, "No server address is set.")
         return (base + path).toHttpUrlOrNull() ?: throw ApiException(0, "The server address is not valid.")
@@ -78,7 +81,7 @@ class ApiClient(private val session: Session) {
     /** A plain GET to an absolute URL without the token (redirects are followed), for public files such as GitHub release assets. */
     suspend fun getAbsolute(url: String): String = execute(Request.Builder().url(url).get().build(), authenticated = false)
 
-    suspend fun get(path: String): String = execute(Request.Builder().url(url(path)).get().build())
+    suspend fun get(path: String): String = execute(Request.Builder().url(url(path)).get().build(), readClient)
 
     suspend fun post(path: String, body: String = "{}"): String = send("POST", path, body)
 
@@ -86,14 +89,14 @@ class ApiClient(private val session: Session) {
     suspend fun send(method: String, path: String, body: String? = null): String =
         execute(Request.Builder().url(url(path)).method(method, body?.toRequestBody(JSON)).build())
 
-    private suspend fun execute(request: Request, authenticated: Boolean = true): String = withContext(Dispatchers.IO) {
+    private suspend fun execute(request: Request, client: OkHttpClient = http, authenticated: Boolean = true): String = withContext(Dispatchers.IO) {
         val signed = if (authenticated) {
             val token = session.token ?: throw ApiException(401, "Sign in again.")
             request.newBuilder().header("Authorization", "Bearer $token").build()
         } else {
             request
         }
-        http.newCall(signed).await().use { response ->
+        client.newCall(signed).await().use { response ->
             val text = response.body?.string().orEmpty()
             if (response.isSuccessful) return@use text
             if (authenticated && response.code == 401) session.signOut()
