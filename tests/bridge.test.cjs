@@ -43,3 +43,19 @@ test('relay forwards bytes both ways unchanged',async()=>{
   assert.equal(Buffer.concat(cloudGot).toString('hex'),frame.toString('hex'));assert.equal(Buffer.concat(loggerGot).toString(),'from-cloud');
   logger.destroy();bridge.close();cloud.close();
 });
+test('relay can hold back a cloud parameter write and acknowledge it itself',async()=>{
+  const net=require('node:net'),{relay}=await import('../bridge/relay.mjs'),{encode,decode}=await import('../bridge/eybond.mjs');
+  const cloudGot=[],loggerGot=[];let cloudSock;
+  const cloud=net.createServer(s=>{cloudSock=s;s.on('data',d=>cloudGot.push(d));}).listen(0);
+  await new Promise(r=>cloud.on('listening',r));
+  const bridge=net.createServer(s=>relay(s,{host:'127.0.0.1',port:cloud.address().port,log:()=>{},blockParams:[0x1d]})).listen(0);
+  await new Promise(r=>bridge.on('listening',r));
+  const logger=net.connect(bridge.address().port,'127.0.0.1');logger.on('data',d=>loggerGot.push(d));
+  await new Promise(r=>logger.on('connect',r));await new Promise(r=>setTimeout(r,100));
+  cloudSock.write(Buffer.concat([encode({tid:7,devcode:1,addr:255,fc:3,payload:Buffer.from([0x1d,0x31])}),encode({tid:8,devcode:1,addr:255,fc:3,payload:Buffer.from([0x19,0x31,0x37])})]));
+  await new Promise(r=>setTimeout(r,200));
+  const toLogger=decode(Buffer.concat(loggerGot)).frames,ack=decode(Buffer.concat(cloudGot)).frames;
+  assert.equal(toLogger.length,1);assert.equal(toLogger[0].payload[0],0x19);
+  assert.equal(ack.length,1);assert.equal(ack[0].tid,7);assert.deepEqual([...ack[0].payload],[0,0x1d]);
+  logger.destroy();bridge.close();cloud.close();
+});

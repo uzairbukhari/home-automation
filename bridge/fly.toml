@@ -10,6 +10,8 @@ primary_region = "sin"
   BRIDGE_MODE = "relay"
   UPSTREAM = "vip1.eybond.com:502"
   BRIDGE_DEBUG = "1"
+  # Experiment: do not pass the cloud's write to collector parameter 29 to the logger (it may be what ends the session after 14 s).
+  BLOCK_PARAMS = "29"
 
 # Raw TCP for the logger. Needs a dedicated IPv4 (fly ips allocate-v4), not the shared one.
 [[services]]
