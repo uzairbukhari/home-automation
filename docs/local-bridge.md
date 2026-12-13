@@ -19,5 +19,11 @@ inverter --RS232--> Eybond logger --Wi-Fi/TCP 8899--> bridge (Fly.io) --HTTPS-->
 Send one UDP packet to the logger on port 58899: `set>server=<FLY_IPV4>:8899;` (a UDP tool app on a phone works; the Photon app will get a button). The logger then connects to the bridge within about a minute.
 **Before doing this, note the logger's current server** so it can be restored by sending `set>server=<old-address>:<port>;`. While redirected, DessMonitor/SmartESS stops receiving data.
 
+## Modes
+- `BRIDGE_MODE=relay` (default, safe first step): the logger's traffic is forwarded unchanged to the vendor cloud (`UPSTREAM`, default `vip1.eybond.com:502`, unverified for this logger) and back, so DessMonitor, SmartESS and cloud-driven automations keep working. Frames are only logged. Read them with the "Bridge logs" workflow.
+- `BRIDGE_MODE=active`: the bridge answers the logger itself and queries the inverter every few seconds. This bypasses the cloud, so DessMonitor goes dark. Only for testing.
+
+Undo: the redirect is reported to be temporary, so unplugging and replugging the logger should return it to the vendor cloud (unconfirmed for this model).
+
 ## Safety
 The bridge only builds `QPI`, `QMOD` and `QPIGS` queries (`bridge/pi30.mjs`); it cannot send settings.

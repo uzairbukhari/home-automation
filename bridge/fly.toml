@@ -7,6 +7,9 @@ primary_region = "sin"
 [env]
   PORT = "8899"
   APP_URL = "https://home-automation-kohl.vercel.app"
+  BRIDGE_MODE = "relay"
+  UPSTREAM = "vip1.eybond.com:502"
+  BRIDGE_DEBUG = "1"
 
 # Raw TCP for the logger. Needs a dedicated IPv4 (fly ips allocate-v4), not the shared one.
 [[services]]
