@@ -5,6 +5,12 @@ export function estimatedRate(units:number){return iescoTariff.slabs.find(slab=>
 /** Monthly fixed charge for a sanctioned load in kW, from the same table (null when the load is not known). */
 export function fixedCharge(units:number,sanctionedKw:number|null){return sanctionedKw===null?0:(iescoTariff.slabs.find(slab=>units<=slab.max)?.fixedPerKw??675)*sanctionedKw;}
 /** The owner's real protected-consumer bill (read from the Oct and Nov 2026 IESCO bills, 2026-12-07): sanctioned load 2 kW, fixed Rs 200/kW, net unit rate after subsidy (about 11.5 up to 100 units, about 13.5 for 101-200, from Sep), about 19% tax on the net charge, and an FPA of about Rs 2.37/unit that IESCO bills a month later (approximated here on this cycle's units). */
+/** The owner's real IESCO bills (Sep to Nov 2026, read from the bills on 2026-12-13; earlier months are left out on purpose, the owner wants history from the end of August only), keyed by the first day of the 28th-to-27th cycle each covers. units = billed units, payable = grand total including the previous month's FPA. */
+export const iescoBills:Record<string,{month:string;units:number;payable:number}>={
+ '2026-08-28':{month:'Sep 26',units:102,payable:2133},
+ '2026-09-28':{month:'Oct 26',units:52,payable:1197},
+ '2026-10-28':{month:'Nov 26',units:24,payable:1091},
+};
 export const protectedTariff={sanctionedKw:2,fixedPerKw:200,slabs:[{max:100,rate:11.5},{max:200,rate:13.5},{max:Infinity,rate:20}],taxRate:.19,fpaPerKwh:2.37};
 export function protectedBill(units:number){const u=Math.max(0,units),slab=protectedTariff.slabs.find(s=>u<=s.max)!,net=protectedTariff.fixedPerKw*protectedTariff.sanctionedKw+u*slab.rate;return net*(1+protectedTariff.taxRate)+u*protectedTariff.fpaPerKwh;}
 /** Bill without solar, as an unprotected domestic consumer: the cycle's total units fall in an unprotected slab whose energy rate and fixed charge (per kW of sanctioned load) apply to every unit, plus the same tax and FPA as the real bill. */
