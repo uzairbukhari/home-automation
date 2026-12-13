@@ -465,6 +465,12 @@ private fun GridTab(model: EnergyViewModel) {
                         Text(dayLabel(day.date).take(3), Modifier.width(44.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         val segments = outageSegments(day)
                         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f).height(12.dp).clip(RoundedCornerShape(6.dp)).background(Grid.copy(alpha = 0.28f))) {
+                            gapSegments(day).forEach { (from, to) ->
+                                Box(Modifier.offset(x = maxWidth * from).width((maxWidth * (to - from)).coerceAtLeast(2.dp)).fillMaxHeight().background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)))
+                            }
+                            isolatedSegments(day).forEach { (from, to) ->
+                                Box(Modifier.offset(x = maxWidth * from).width((maxWidth * (to - from)).coerceAtLeast(3.dp)).fillMaxHeight().background(Hues.Warning.copy(alpha = 0.55f)))
+                            }
                             drawSegments(day).forEach { (from, to) ->
                                 Box(Modifier.offset(x = maxWidth * from).width((maxWidth * (to - from)).coerceAtLeast(2.dp)).fillMaxHeight().background(Grid))
                             }
@@ -478,6 +484,10 @@ private fun GridTab(model: EnergyViewModel) {
                     Text("■ drawing from grid", style = MaterialTheme.typography.labelSmall, color = Grid)
                     Text("■ grid on, not drawing", style = MaterialTheme.typography.labelSmall, color = Grid.copy(alpha = 0.4f))
                     Text("■ cut, on battery", style = MaterialTheme.typography.labelSmall, color = Hues.Discharging)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Text("■ no mains at inverter, meter online", style = MaterialTheme.typography.labelSmall, color = Hues.Warning.copy(alpha = 0.7f))
+                    Text("■ no readings", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             val measured = days.filter { it.voltage != null }

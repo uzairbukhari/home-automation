@@ -230,6 +230,8 @@ data class GridDayStats(
     val downMinutes: Int = 0,
     val outages: List<GridOutage> = emptyList(),
     val draws: List<GridDraw> = emptyList(),
+    val isolated: List<GridDraw> = emptyList(),
+    val gaps: List<GridDraw> = emptyList(),
     val carriedKwh: Double? = null,
     val isolatedMinutes: Int = 0,
     val voltage: GridVoltage? = null,

@@ -28,16 +28,20 @@ fun dayLabel(date: String): String = runCatching {
     "$dow ${d.dayOfMonth} ${d.month.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.US)}"
 }.getOrDefault(date)
 
-/** Fractions of the day (0..1) when the home was drawing power from the grid. */
-fun drawSegments(day: GridDayStats, zone: ZoneId = Karachi): List<Pair<Float, Float>> {
+/** Fractions of the day (0..1) for a list of stretches. */
+fun stretchSegments(day: GridDayStats, stretches: List<GridDraw>, zone: ZoneId = Karachi): List<Pair<Float, Float>> {
     val date = runCatching { LocalDate.parse(day.date) }.getOrNull() ?: return emptyList()
     val dayStart = date.atStartOfDay(zone).toInstant().toEpochMilli()
     val dayMs = 24 * 3_600_000f
-    return day.draws.mapNotNull { draw ->
-        val start = runCatching { Instant.parse(draw.start).toEpochMilli() }.getOrNull() ?: return@mapNotNull null
-        val end = runCatching { Instant.parse(draw.end).toEpochMilli() }.getOrNull() ?: (start + draw.minutes * 60_000L)
+    return stretches.mapNotNull { s ->
+        val start = runCatching { Instant.parse(s.start).toEpochMilli() }.getOrNull() ?: return@mapNotNull null
+        val end = runCatching { Instant.parse(s.end).toEpochMilli() }.getOrNull() ?: (start + s.minutes * 60_000L)
         val from = ((start - dayStart) / dayMs).coerceIn(0f, 1f)
         val to = ((end - dayStart) / dayMs).coerceIn(0f, 1f)
         if (to > from) from to to else null
     }
 }
+
+fun drawSegments(day: GridDayStats, zone: ZoneId = Karachi) = stretchSegments(day, day.draws, zone)
+fun isolatedSegments(day: GridDayStats, zone: ZoneId = Karachi) = stretchSegments(day, day.isolated, zone)
+fun gapSegments(day: GridDayStats, zone: ZoneId = Karachi) = stretchSegments(day, day.gaps, zone)

@@ -5,8 +5,8 @@ import { gridMeter } from './meter-history';
 
 type RawRow = { source_timestamp: string; data: string };
 const GRID_GRANULARITY = 'grid';
-/** Bump to make the maintenance job rebuild stored days (4: stretches drawing from the grid). */
-const CALCULATION_VERSION = 4;
+/** Bump to make the maintenance job rebuild stored days (5: stretches drawing from the grid, isolated and missing-data stretches). */
+const CALCULATION_VERSION = 5;
 
 /** Times the grid-side Tuya meter reported while online, from the observation log (one read per day, small). */
 async function meterReports(date: string): Promise<number[] | null> {

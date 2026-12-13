@@ -48,6 +48,10 @@ export type GridDay = {
   outages: Outage[];
   /** Stretches where the home drew power from the grid; added after the first rollups were stored. */
   draws?: GridDraw[];
+  /** Stretches the inverter had no mains while the Tuya meter was still reporting (shown separately from cuts). */
+  isolated?: GridDraw[];
+  /** Stretches with no inverter readings at all (data missing, not a cut). */
+  gaps?: GridDraw[];
   carriedKwh: number | null;
   /** Minutes the inverter had no mains while the Tuya meter was still reporting: breaker or inverter input off, not load-shedding. */
   isolatedMinutes?: number;
@@ -80,6 +84,8 @@ export function summarizeGrid(points: GridPoint[], date: string, meter: number[]
       downMinutes: 0,
       outages: [],
       draws: [],
+      isolated: [],
+      gaps: [],
       carriedKwh: null,
       voltage: null,
       frequency: null,
@@ -107,6 +113,18 @@ export function summarizeGrid(points: GridPoint[], date: string, meter: number[]
     day.draws!.push({ start: new Date(drawing.start).toISOString(), end: new Date(drawing.end).toISOString(), minutes: Math.round((drawing.end - drawing.start) / 60_000) });
     drawing = null;
   };
+  let iso: { start: number; end: number } | null = null;
+  const closeIso = () => {
+    if (!iso) return;
+    day.isolated!.push({ start: new Date(iso.start).toISOString(), end: new Date(iso.end).toISOString(), minutes: Math.round((iso.end - iso.start) / 60_000) });
+    iso = null;
+  };
+  const addGap = (from: number, to: number) => {
+    if (to - from > GAP_MS) day.gaps!.push({ start: new Date(from).toISOString(), end: new Date(to).toISOString(), minutes: Math.round((to - from) / 60_000) });
+  };
+  const dataEnd = Math.min(end, Date.now());
+  if (sorted.length) addGap(start, sorted[0].stamp);
+  else addGap(start, dataEnd);
   let open: { start: number; end: number; homeKwh: number | null } | null = null,
     weighted = 0,
     weight = 0;
@@ -129,6 +147,7 @@ export function summarizeGrid(points: GridPoint[], date: string, meter: number[]
       length = next && next.stamp - p.stamp <= GAP_MS ? next.stamp - p.stamp : NOMINAL_MS,
       until = Math.min(end, p.stamp + length),
       hours = (until - p.stamp) / 3_600_000;
+    addGap(p.stamp + NOMINAL_MS, next ? next.stamp : dataEnd);
     if (p.frequency !== null && p.frequency > 0) {
       day.frequency = day.frequency
         ? { min: Math.min(day.frequency.min, p.frequency), max: Math.max(day.frequency.max, p.frequency) }
@@ -137,6 +156,7 @@ export function summarizeGrid(points: GridPoint[], date: string, meter: number[]
     if (p.voltage === null) {
       close();
       closeDraw();
+      closeIso();
       return;
     }
     day.coveredHours += hours;
@@ -150,9 +170,16 @@ export function summarizeGrid(points: GridPoint[], date: string, meter: number[]
     if (p.voltage < OUTAGE_BELOW_V && meterAlive(p.stamp)) {
       // The grid-side meter is alive, so the grid is up: the inverter is cut off from it, which is not load-shedding.
       close();
+      closeDraw();
       day.isolatedMinutes = (day.isolatedMinutes ?? 0) + Math.round(hours * 60);
+      if (iso && p.stamp <= iso.end + GAP_MS) iso.end = until;
+      else {
+        closeIso();
+        iso = { start: p.stamp, end: until };
+      }
       return;
     }
+    closeIso();
     if (p.voltage < OUTAGE_BELOW_V) {
       const kwh = p.homeW === null ? null : (p.homeW * hours) / 1000;
       if (open && p.stamp <= open.end + GAP_MS) {
@@ -174,6 +201,7 @@ export function summarizeGrid(points: GridPoint[], date: string, meter: number[]
   });
   close();
   closeDraw();
+  closeIso();
   if (day.voltage && weight > 0) day.voltage.avg = weighted / weight;
   const loads = sorted.filter((p) => p.loadPct != null),
     temps = sorted.filter((p) => p.tempC != null && p.tempC > 0);
