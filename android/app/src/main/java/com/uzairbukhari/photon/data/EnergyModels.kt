@@ -222,10 +222,16 @@ data class GridOutage(val start: String = "", val end: String = "", val minutes:
 data class GridVoltage(val min: Double = 0.0, val max: Double = 0.0, val avg: Double = 0.0)
 
 @Serializable
+data class GridDraw(val start: String = "", val end: String = "", val minutes: Int = 0)
+
+@Serializable
 data class GridDayStats(
     val date: String = "",
     val downMinutes: Int = 0,
     val outages: List<GridOutage> = emptyList(),
+    val draws: List<GridDraw> = emptyList(),
+    val isolated: List<GridDraw> = emptyList(),
+    val gaps: List<GridDraw> = emptyList(),
     val carriedKwh: Double? = null,
     val isolatedMinutes: Int = 0,
     val voltage: GridVoltage? = null,

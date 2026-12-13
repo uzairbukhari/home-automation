@@ -2,11 +2,12 @@ import { database } from './jobs';
 import { finiteNumber, localDate, normalizeMeasurement, shiftDate } from './measurements';
 import { METER_MARGIN_MS, summarizeGrid, type GridDay, type GridPoint } from './grid-math';
 import { gridMeter } from './meter-history';
+import { withManualCuts } from './grid-manual-cuts';
 
 type RawRow = { source_timestamp: string; data: string };
 const GRID_GRANULARITY = 'grid';
-/** Bump to make the maintenance job rebuild stored days (3: cuts need the Tuya meter to be silent too). */
-const CALCULATION_VERSION = 3;
+/** Bump to make the maintenance job rebuild stored days (5: stretches drawing from the grid, isolated and missing-data stretches). */
+const CALCULATION_VERSION = 5;
 
 /** Times the grid-side Tuya meter reported while online, from the observation log (one read per day, small). */
 async function meterReports(date: string): Promise<number[] | null> {
@@ -41,6 +42,7 @@ function pointFrom(row: RawRow): GridPoint | null {
     voltage: read('grid voltage', 'V'),
     frequency: read('frequency of grid', 'Hz'),
     homeW: read('output active power', 'W'),
+    mainsW: read('mains power', 'W'),
     loadPct: read('output load percentage', '%'),
     tempC: finiteNumber(fields['inverting temperature']?.value),
   };
@@ -78,7 +80,7 @@ export async function gridDays(entity: string, from: string, to: string) {
     )
     .bind(entity, GRID_GRANULARITY, from, to)
     .all<{ data: string }>();
-  return rows.results.map((r) => JSON.parse(r.data) as GridDay);
+  return rows.results.map((r) => withManualCuts(JSON.parse(r.data) as GridDay));
 }
 
 /** Maintenance: keep today and yesterday fresh, and work backwards through older stored days a few at a time. */
