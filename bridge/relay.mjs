@@ -5,7 +5,7 @@ import { decode, encode } from './eybond.mjs';
 
 const hex = b => Buffer.from(b).toString('hex').match(/../g)?.join(' ') ?? '';
 
-export function relay(logger, { host, port, log, maxLogged = 400, blockParams = [] }) {
+export function relay(logger, { host, port, log, maxLogged = 400, blockParams = [], probeParams = [] }) {
   const peer = logger.remoteAddress?.replace('::ffff:', '') ?? '';
   const upstream = net.connect({ host, port });
   let toCloud = Buffer.alloc(0), toLogger = Buffer.alloc(0), logged = 0, upOpen = false, queued = [];
@@ -17,10 +17,20 @@ export function relay(logger, { host, port, log, maxLogged = 400, blockParams = 
   };
   const a = { buf: toCloud }, b = { buf: toLogger };
 
+  const PROBE_TID = 0xf001;
+  let heldLogger = Buffer.alloc(0);
+  const toCloud2 = chunk => { if (upOpen) upstream.write(chunk); else queued.push(chunk); };
   logger.on('data', chunk => {
     stats.fromLogger += chunk.length; show('logger->cloud', chunk, a);
-    if (upOpen) upstream.write(chunk); else queued.push(chunk);
+    if (!probeParams.length) { toCloud2(chunk); return; }
+    const { frames, rest } = decode(Buffer.concat([heldLogger, chunk])); heldLogger = rest;
+    for (const f of frames) {
+      if (f.tid === PROBE_TID) log('PROBE reply', hex(f.payload), JSON.stringify(f.payload.subarray(2).toString('latin1')));
+      else toCloud2(encode(f));
+    }
   });
+  // Read-only probe: ask the logger for its own stored parameters (server address etc.) a few seconds in. Replies are consumed here, not sent to the cloud.
+  if (probeParams.length) setTimeout(() => { if (!logger.destroyed) { log('PROBE query', probeParams.join(',')); logger.write(encode({ tid: PROBE_TID, devcode: 1, addr: 255, fc: 2, payload: Buffer.from(probeParams) })); } }, 3000);
   upstream.on('connect', () => { upOpen = true; log('upstream connected', `${host}:${port}`); for (const c of queued) upstream.write(c); queued = []; });
   // Experiment switch: cloud writes (fc=3) to the listed collector parameters are not passed to the logger; the bridge acknowledges them to the cloud itself.
   let held = Buffer.alloc(0);
