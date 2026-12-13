@@ -2,6 +2,7 @@ import { database } from './jobs';
 import { finiteNumber, localDate, normalizeMeasurement, shiftDate } from './measurements';
 import { METER_MARGIN_MS, summarizeGrid, type GridDay, type GridPoint } from './grid-math';
 import { gridMeter } from './meter-history';
+import { withManualCuts } from './grid-manual-cuts';
 
 type RawRow = { source_timestamp: string; data: string };
 const GRID_GRANULARITY = 'grid';
@@ -79,7 +80,7 @@ export async function gridDays(entity: string, from: string, to: string) {
     )
     .bind(entity, GRID_GRANULARITY, from, to)
     .all<{ data: string }>();
-  return rows.results.map((r) => JSON.parse(r.data) as GridDay);
+  return rows.results.map((r) => withManualCuts(JSON.parse(r.data) as GridDay));
 }
 
 /** Maintenance: keep today and yesterday fresh, and work backwards through older stored days a few at a time. */
