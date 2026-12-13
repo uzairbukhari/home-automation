@@ -48,3 +48,10 @@ Undo: the redirect is reported to be temporary, so unplugging and replugging the
 
 ## Safety
 The bridge only builds `QPI`, `QMOD` and `QPIGS` queries (`bridge/pi30.mjs`); it cannot send settings.
+
+## Fast readings (relay + own reads)
+
+The interval is stored in the app (`/api/live/settings`, choices Off/10/30/60 s, default Off). The bridge reads it from `/api/live/config`
+every 30 s. When it is above 0 and the logger is connected through the relay, the bridge sends read-only H-commands (HOP, HGRID, HBAT, HPV,
+plus HGEN/HSTS every tenth round) only while the vendor cloud has no unanswered request and has been quiet for 1.5 s. Replies to our own
+reads are kept away from the cloud. With the interval at Off the relay is byte-for-byte as before. Restore ladder is unchanged.

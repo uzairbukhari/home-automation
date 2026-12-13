@@ -14,8 +14,6 @@ primary_region = "sin"
   BRIDGE_DEBUG = "1"
   # Experiment: do not pass the cloud's write to collector parameter 29 to the logger (it may be what ends the session after 14 s).
   BLOCK_PARAMS = "29"
-  # Read-only: ask the logger for these stored parameters (server address, ports ...) and log the answers.
-  PROBE_PARAMS = "3,6,7,8,9,10,11,13,14,15,16,17,18,19,20,21,22,23,24,27,28,30,31,32,33,35,36,37,38"
 
 # Raw TCP for the logger. Needs a dedicated IPv4 (fly ips allocate-v4), not the shared one.
 [[services]]
