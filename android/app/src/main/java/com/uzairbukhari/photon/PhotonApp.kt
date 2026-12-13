@@ -33,6 +33,9 @@ class PhotonApp : Application() {
         graph = Graph(this)
         Notifications.createChannel(this)
         appScope.launch {
+            graph.prefs.fastAtHome.collect { com.uzairbukhari.photon.work.HomeLinkService.sync(this@PhotonApp, it && graph.session.signedIn.value) }
+        }
+        appScope.launch {
             graph.session.signedIn.collect { if (it) Scheduler.start(this@PhotonApp) else Scheduler.stop(this@PhotonApp) }
         }
     }

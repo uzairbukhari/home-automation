@@ -64,3 +64,10 @@ data class StorageHealth(
     val databaseBytes: Long? = null,
     val schedulerHealthy: Boolean = false,
 )
+
+/** GET /api/live/settings: how often the bridge reads the inverter (0 = off) and where phones point the logger. */
+@Serializable
+data class LiveSettings(val intervalSec: Int = 0, val bridge: String = "")
+
+@Serializable
+data class LiveAge(val ageSeconds: Int? = null)
