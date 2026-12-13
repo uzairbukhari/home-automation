@@ -23,12 +23,23 @@ async function push(body) {
   } catch (error) { log('push error', String(error)); }
 }
 
+// Fast-readings interval (seconds, 0 = off) set in the Photon app; the bridge asks for it every 30 s and falls back to off.
+let intervalSec = 0;
+async function refreshConfig() {
+  if (!APP_URL || !SECRET) return;
+  try {
+    const res = await fetch(`${APP_URL}/api/live/config`, { headers: { 'x-live-secret': SECRET }, signal: AbortSignal.timeout(8000) });
+    if (res.ok) { const next = Number((await res.json()).intervalSec) || 0; if (next !== intervalSec) log('fast readings interval', next); intervalSec = next; }
+  } catch (error) { log('config error', String(error)); }
+}
+if (MODE === 'relay') { refreshConfig(); setInterval(refreshConfig, 30000).unref(); }
+
 net.createServer(socket => {
   const peer = socket.remoteAddress?.replace('::ffff:', '') ?? '';
   if (ALLOWED_IPS.length && !ALLOWED_IPS.includes(peer)) { log('rejected', peer); socket.destroy(); return; }
   log('logger connected', peer, MODE);
   if (MODE === 'master') { runMaster(socket, { log, push, pollMs: POLL_MS, pushMs: PUSH_MS, maxSeconds: Number(process.env.MASTER_MAX_SECONDS || 420) }); return; }
-  if (MODE === 'relay') { relay(socket, { host: UP_HOST, port: Number(UP_PORT || 502), log, blockParams: (process.env.BLOCK_PARAMS || '').split(',').map(Number).filter(n => n > 0), probeParams: (process.env.PROBE_PARAMS || '').split(',').map(Number).filter(n => n > 0) }); return; }
+  if (MODE === 'relay') { relay(socket, { host: UP_HOST, port: Number(UP_PORT || 502), log, blockParams: (process.env.BLOCK_PARAMS || '').split(',').map(Number).filter(n => n > 0), probeParams: (process.env.PROBE_PARAMS || '').split(',').map(Number).filter(n => n > 0), fast: intervalSec > 0 ? { intervalMs: () => intervalSec * 1000, push } : null }); return; }
   let buffer = Buffer.alloc(0), tid = 1, devcode = 0, pending = null, timer = null, protocolChecked = false;
 
   const ask = command => {

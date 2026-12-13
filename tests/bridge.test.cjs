@@ -96,3 +96,38 @@ test('master mode talks to a fake logger and pushes readings',async()=>{
   assert.ok(pushed.length>=1);assert.equal(pushed[0].data.outputActivePower,1037);
   logger.destroy();bridge.close();
 });
+test('fast reader asks the inverter only when the cloud is idle and pushes parsed values',async()=>{
+  const net=require('node:net'),{relay}=await import('../bridge/relay.mjs'),{encode,decode}=await import('../bridge/eybond.mjs');
+  const cloudGot=[],pushes=[],asked=[];let cloudSock;
+  const cloud=net.createServer(s=>{cloudSock=s;s.on('data',d=>cloudGot.push(d));}).listen(0);
+  await new Promise(r=>cloud.on('listening',r));
+  const bridge=net.createServer(s=>relay(s,{host:'127.0.0.1',port:cloud.address().port,log:()=>{},fast:{intervalMs:()=>300,push:b=>pushes.push(b)}})).listen(0);
+  await new Promise(r=>bridge.on('listening',r));
+  const logger=net.connect(bridge.address().port,'127.0.0.1');
+  const replies={HOP:'(230.0 49.8 00644 00624 016 042 04000',HGRID:'(225.4 49.9 280',HBAT:'(02 026.0 079 000',HPV:'(060.1 00.0 00000'};
+  logger.on('data',d=>{for(const f of decode(d).frames){const name=f.payload.toString().trim();asked.push([f.fc,name]);if(f.fc===4&&replies[name]!==undefined)logger.write(encode({tid:f.tid,devcode:258,addr:255,fc:4,payload:Buffer.from(replies[name]+'\r')}));else if(f.fc===4)logger.write(encode({tid:f.tid,devcode:258,addr:255,fc:4,payload:Buffer.from('(x\r')}));}});
+  await new Promise(r=>logger.on('connect',r));
+  logger.write(encode({tid:1,devcode:258,addr:255,fc:1,payload:Buffer.from('SN')}));
+  await new Promise(r=>setTimeout(r,1500));
+  assert.ok(pushes.length>=1);const p=pushes[0].data;
+  assert.equal(p.gridVoltage,225.4);assert.equal(p.batteryCapacity,79);assert.equal(p.outputActivePower,624);
+  assert.ok(asked.every(([fc,name])=>fc===4&&/^H[A-Z]+$/.test(name)));
+  // our replies never reach the cloud; only the heartbeat the logger sent does
+  assert.deepEqual(decode(Buffer.concat(cloudGot)).frames.map(f=>f.fc),[1]);
+  // while the cloud has an unanswered request, no new reads are sent
+  const before=asked.length;cloudSock.write(encode({tid:9,devcode:1,addr:255,fc:2,payload:Buffer.from([25])}));
+  await new Promise(r=>setTimeout(r,200));const during=asked.length;
+  await new Promise(r=>setTimeout(r,900));
+  assert.ok(during-before<=1);assert.equal(asked.length,during);
+  logger.destroy();bridge.close();cloud.close();
+});
+test('live interval setting is stored, validated and served to the bridge',async()=>{
+  database();env.LIVE_PUSH_SECRET='s3cret';
+  const {readLiveInterval,saveLiveInterval}=require('../lib/live-reading.ts'),{GET}=require('../app/api/live/config/route.ts');
+  assert.equal(await readLiveInterval(),0);
+  await saveLiveInterval(30);assert.equal(await readLiveInterval(),30);
+  await assert.rejects(()=>saveLiveInterval(5));
+  assert.equal((await GET(new Request('http://x/api/live/config'))).status,401);
+  const ok=await GET(new Request('http://x/api/live/config',{headers:{'x-live-secret':'s3cret'}}));
+  assert.equal((await ok.json()).intervalSec,30);
+});

@@ -2,10 +2,11 @@
 // so the vendor app and cloud commands keep working. Frames are decoded only to log them; nothing is changed or injected.
 import net from 'node:net';
 import { decode, encode } from './eybond.mjs';
+import { createFastReader, isFastTid } from './fast.mjs';
 
 const hex = b => Buffer.from(b).toString('hex').match(/../g)?.join(' ') ?? '';
 
-export function relay(logger, { host, port, log, maxLogged = 400, blockParams = [], probeParams = [] }) {
+export function relay(logger, { host, port, log, maxLogged = 400, blockParams = [], probeParams = [], fast = null }) {
   const peer = logger.remoteAddress?.replace('::ffff:', '') ?? '';
   const upstream = net.connect({ host, port });
   let toCloud = Buffer.alloc(0), toLogger = Buffer.alloc(0), logged = 0, upOpen = false, queued = [];
@@ -14,7 +15,15 @@ export function relay(logger, { host, port, log, maxLogged = 400, blockParams = 
     state.buf = Buffer.concat([state.buf, chunk]);
     const { frames, rest } = decode(state.buf); state.buf = rest;
     for (const f of frames) if (logged++ < maxLogged) log(dir, `tid=${f.tid} dev=${f.devcode} addr=${f.addr} fc=${f.fc} len=${f.payload.length}`, hex(f.payload.subarray(0, 64)));
+    return frames;
   };
+  // Cloud requests the logger has not answered yet: our own reads wait until this is empty, so the cloud always goes first.
+  const outstanding = new Map(); let lastCloudAt = 0;
+  const reader = fast && createFastReader({
+    send: frame => logger.writable && logger.write(frame), log, push: fast.push, intervalMs: fast.intervalMs,
+    canSend: () => { const now = Date.now(); for (const [t, at] of outstanding) if (now - at > 6000) outstanding.delete(t); return !outstanding.size && now - lastCloudAt > 1500; }
+  });
+  const ticker = reader && setInterval(reader.tick, 400);
   const a = { buf: toCloud }, b = { buf: toLogger };
 
   const PROBE_TID = 0xf001;
@@ -22,11 +31,12 @@ export function relay(logger, { host, port, log, maxLogged = 400, blockParams = 
   const toCloud2 = chunk => { if (upOpen) upstream.write(chunk); else queued.push(chunk); };
   logger.on('data', chunk => {
     stats.fromLogger += chunk.length; show('logger->cloud', chunk, a);
-    if (!probeParams.length) { toCloud2(chunk); return; }
+    if (!probeParams.length && !reader) { toCloud2(chunk); return; }
     const { frames, rest } = decode(Buffer.concat([heldLogger, chunk])); heldLogger = rest;
     for (const f of frames) {
       if (f.tid === PROBE_TID) log('PROBE reply', hex(f.payload), JSON.stringify(f.payload.subarray(2).toString('latin1')));
-      else toCloud2(encode(f));
+      else if (reader && isFastTid(f.tid)) reader.onReply(f);
+      else { outstanding.delete(f.tid); reader?.markReady(); toCloud2(encode(f)); }
     }
   });
   // Read-only probe: ask the logger for its own stored parameters (server address etc.) a few seconds in. Replies are consumed here, not sent to the cloud.
@@ -44,12 +54,17 @@ export function relay(logger, { host, port, log, maxLogged = 400, blockParams = 
       } else logger.write(encode(f));
     }
   };
-  upstream.on('data', chunk => { stats.fromCloud += chunk.length; show('cloud->logger', chunk, b); forwardToLogger(chunk); });
+  upstream.on('data', chunk => {
+    stats.fromCloud += chunk.length;
+    const frames = show('cloud->logger', chunk, b);
+    if (reader) { lastCloudAt = Date.now(); for (const f of frames) outstanding.set(f.tid, lastCloudAt); }
+    forwardToLogger(chunk);
+  });
   logger.on('end', () => log('logger sent FIN (closed politely)'));
   upstream.on('end', () => log('cloud sent FIN (closed politely)'));
   logger.on('timeout', () => log('logger socket timeout'));
   // Closing either side closes the other: the logger redials by itself and starts a fresh pair.
-  const end = why => { log('relay closed', why, JSON.stringify({ ...stats, seconds: Math.round((Date.now() - startedAt) / 1000) })); logger.destroy(); upstream.destroy(); };
+  const end = why => { log('relay closed', why, JSON.stringify({ ...stats, seconds: Math.round((Date.now() - startedAt) / 1000) })); clearInterval(ticker); logger.destroy(); upstream.destroy(); };
   logger.on('error', e => end(`logger ${e.code || e}`)); upstream.on('error', e => end(`upstream ${e.code || e}`));
   logger.on('close', () => end('logger closed')); upstream.on('close', () => end('upstream closed'));
   log('relay started for', peer);
