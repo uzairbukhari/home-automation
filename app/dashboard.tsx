@@ -239,7 +239,8 @@ export default function Dashboard({ viewerName, page = 'overview' }: { viewerNam
     [tuyaError, setTuyaError] = useState(''),
     [tuyaLoading, setTuyaLoading] = useState(() => recall('devices') === undefined),
     favorites = useFavorites();
-  const updatedAt = useRef<string | undefined>(live?.updatedAt);
+  const updatedAt = useRef<string | undefined>(live?.updatedAt),
+    liveSeconds = useRef(0);
   useEffect(() => {
     if (!needsSolar) return;
     const controller = new AbortController();
@@ -247,11 +248,12 @@ export default function Dashboard({ viewerName, page = 'overview' }: { viewerNam
       attempts = 0;
     async function refresh() {
       try {
-        const data = await readJson<DessSnapshot & { error?: string; refreshing?: boolean }>(
+        const data = await readJson<DessSnapshot & { error?: string; refreshing?: boolean; liveSeconds?: number }>(
           page === 'overview' ? '/api/solar/latest?summary=1' : '/api/solar/latest',
         );
         if (controller.signal.aborted) return;
         updatedAt.current = data.updatedAt;
+        liveSeconds.current = data.liveSeconds ?? 0;
         setLive(remember(page === 'overview' ? 'solar-summary' : 'solar-latest', data));
         setLiveError(data.error ?? '');
         clearTimeout(retry);
@@ -264,7 +266,7 @@ export default function Dashboard({ viewerName, page = 'overview' }: { viewerNam
           setLiveError(reason instanceof Error ? reason.message : 'DessMonitor unavailable');
       }
     }
-    const stop = scheduledPoll(refresh, () => nextPollDelay(updatedAt.current));
+    const stop = scheduledPoll(refresh, () => (liveSeconds.current ? Math.max(10_000, liveSeconds.current * 1000) : nextPollDelay(updatedAt.current)));
     return () => {
       controller.abort();
       clearTimeout(retry);

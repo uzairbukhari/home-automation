@@ -80,7 +80,8 @@ fun OverviewScreen(
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
                 model.load()
-                delay(nextPollDelayMs(parseInstant(model.state.value.latest?.updatedAt)))
+                val live = model.state.value.latest?.liveSeconds
+                delay(if (live != null && live > 0) maxOf(10_000L, live * 1000L) else nextPollDelayMs(parseInstant(model.state.value.latest?.updatedAt)))
             }
         }
     }
