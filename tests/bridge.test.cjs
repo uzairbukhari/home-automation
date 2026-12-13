@@ -59,3 +59,18 @@ test('relay can hold back a cloud parameter write and acknowledge it itself',asy
   assert.equal(ack.length,1);assert.equal(ack[0].tid,7);assert.deepEqual([...ack[0].payload],[0,0x1d]);
   logger.destroy();bridge.close();cloud.close();
 });
+test('probe asks the logger a read-only question and keeps the answer away from the cloud',async()=>{
+  const net=require('node:net'),{relay}=await import('../bridge/relay.mjs'),{encode,decode}=await import('../bridge/eybond.mjs');
+  const cloudGot=[],logs=[];let loggerSock;
+  const cloud=net.createServer(s=>{s.on('data',d=>cloudGot.push(d));}).listen(0);
+  await new Promise(r=>cloud.on('listening',r));
+  const bridge=net.createServer(s=>relay(s,{host:'127.0.0.1',port:cloud.address().port,log:(...a)=>logs.push(a.join(' ')),probeParams:[21,22]})).listen(0);
+  await new Promise(r=>bridge.on('listening',r));
+  const logger=net.connect(bridge.address().port,'127.0.0.1');let asked=null;
+  logger.on('data',d=>{const f=decode(d).frames[0];asked=f;logger.write(encode({tid:f.tid,devcode:258,addr:255,fc:2,payload:Buffer.concat([Buffer.from([0,21]),Buffer.from('vip1.eybond.com,502,TCP')])}));});
+  loggerSock=logger;await new Promise(r=>setTimeout(r,3400));
+  assert.equal(asked.fc,2);assert.deepEqual([...asked.payload],[21,22]);
+  assert.ok(logs.some(l=>l.includes('PROBE reply')&&l.includes('vip1.eybond.com,502,TCP')));
+  assert.equal(Buffer.concat(cloudGot).length,0);
+  loggerSock.destroy();bridge.close();cloud.close();
+});
