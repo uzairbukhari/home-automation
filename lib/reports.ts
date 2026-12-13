@@ -5,6 +5,7 @@ import { billingCycle, estimatedRate, iescoBills, iescoTariff, protectedBill, un
 import { cycleEnd } from './costs';
 import { savedSettings } from './settings-store';
 import { dayStats } from './day-stats';
+import { storedDayStats } from './day-inverter';
 import type { DailySummary } from './telemetry';
 import { statisticsByDevice } from './device-statistics';
 import { gridMeter, isMonitoredName } from './meter-history';
@@ -78,6 +79,8 @@ export async function energyReports(userId:string,params:URLSearchParams){
   const everyDay=await db.prepare("SELECT entity_id,period,grid_kwh,solar_kwh,solar_source,grid_source FROM solar_energy_periods WHERE period_type='day' AND period>=? AND period<=?").bind(SAVED_FROM,localDate()).all<{entity_id:string;period:string;grid_kwh:number|null;solar_kwh:number|null;solar_source:string;grid_source:string}>();
   const dayGrid=new Map<string,number>(),daySolar=new Map<string,number>(),cycleSums=new Map<string,{grid:number;solar:number}>();
   for(const r of everyDay.results){if(r.grid_kwh!==null&&((meterId&&r.entity_id===meterId&&(r.grid_source==='meter-counter'||r.grid_source==='device-statistics'))||r.grid_source.startsWith('provider:'))&&(!dayGrid.has(r.period)||(meterId&&r.entity_id===meterId)))dayGrid.set(r.period,r.grid_kwh);if(r.solar_kwh!==null&&(r.solar_source.startsWith('provider:')||r.solar_source==='counter'))daySolar.set(r.period,r.solar_kwh);}
+  // Days without a meter or provider grid figure (everything before the meter was tracked) use the inverter's stored daily statistics, scaled to a full day when it covered at least 20 hours.
+  if(inverter){const stored=await storedDayStats(db,inverter.id,SAVED_FROM,shiftDate(localDate(),-1)).catch(()=>null);if(stored)for(const [day,d] of stored)if(!dayGrid.has(day)&&d.inverterGridKwh!==null&&d.coveredHours>=20)dayGrid.set(day,d.inverterGridKwh*24/Math.min(24,d.coveredHours));}
   for(const [day,solar] of daySolar){const cycle=billingCycle(day,settings.billingDay),grid=dayGrid.get(day)??(iescoBills[cycle]?0:undefined);if(grid===undefined)continue;const sums=cycleSums.get(cycle)??{grid:0,solar:0};sums.grid+=grid;sums.solar+=solar;cycleSums.set(cycle,sums);}
   // A cycle with a real IESCO bill uses the billed units and the amount actually payable instead of the estimate.
   const savedToDate=[...cycleSums.entries()].reduce((n,[cycle,c])=>{const real=iescoBills[cycle];return n+(real?unprotectedBill(real.units+c.solar)-real.payable:saving(c.grid,c.solar));},0),savedCycles=cycleSums.size;

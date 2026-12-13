@@ -101,7 +101,7 @@ export async function maintainCollection(){
       await dueWork('rebuild-long-periods',86400000,async()=>{const catalog=await database().prepare('SELECT id,source FROM device_catalog').all<{id:string;source:string}>();for(const c of catalog.results)await rebuildLongPeriods(c.source,c.id);});
       if(run(1)){
       try{await dueWork('grid-rollup',900000,async()=>{const entity=(await cachedSnapshot(false,false))?.device.serial;return entity?gridRollupStep(entity):{done:[]};});}catch{/* The job row keeps the error; other maintenance still runs. */}
-      try{await dueWork('daystat-backfill',900000,async()=>{const entity=(await cachedSnapshot(false,false))?.device.serial;return entity?dayStatBackfillStep(entity):{done:[]};});}catch{/* The job row keeps the error; other maintenance still runs. */}
+      try{await dueWork('daystat-backfill',900000,async()=>{const entity=(await cachedSnapshot(false,false))?.device.serial;return entity?dayStatBackfillStep(entity,15):{done:[]};});}catch{/* The job row keeps the error; other maintenance still runs. */}
       }
       await dueWork('operations-summary',86400000,summarizeOperations);
     }catch(error){throw error;}
