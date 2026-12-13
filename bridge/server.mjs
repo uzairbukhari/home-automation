@@ -19,7 +19,7 @@ async function push(body) {
   if (!APP_URL || !SECRET) return;
   try {
     const res = await fetch(`${APP_URL}/api/live/push`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-live-secret': SECRET }, body: JSON.stringify(body), signal: AbortSignal.timeout(8000) });
-    if (!res.ok) log('push failed', res.status);
+    if (!res.ok) log('push failed', res.status); else log('pushed reading', Object.keys(body.data?.raw ?? {}).join(','));
   } catch (error) { log('push error', String(error)); }
 }
 
