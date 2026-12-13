@@ -340,7 +340,6 @@ private fun AccountPage(graph: Graph, onMessage: (String) -> Unit) {
         if (on && !AppLock.available(context)) onMessage("Set up a screen lock or fingerprint on this phone first.")
         else graph.prefs.setBiometric(on)
     }
-    FastReadingsBlock(graph, onMessage)
     OutlinedButton(
         enabled = !checking,
         onClick = {

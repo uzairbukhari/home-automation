@@ -23,7 +23,6 @@ object Notifications {
     const val DEVICES = "devices"
     const val SOURCE = "source"
     const val UPDATES = "updates"
-    const val LINK = "homelink"
     const val ACTION_MODE = "com.uzairbukhari.photon.SET_MODE"
     const val EXTRA_MODE = "mode"
     private const val SOURCE_ID = 9002
@@ -37,7 +36,6 @@ object Notifications {
         channel(BATTERY, "Battery", NotificationManager.IMPORTANCE_HIGH, "Low battery and reserve warnings")
         channel(DEVICES, "Devices", NotificationManager.IMPORTANCE_DEFAULT, "Devices that go offline or come back")
         channel(SOURCE, "Power source", NotificationManager.IMPORTANCE_LOW, "Stays visible while the home runs on the grid")
-        channel(LINK, "Fast readings at home", NotificationManager.IMPORTANCE_LOW, "Shown while this phone keeps inverter readings fresh at home")
         channel(UPDATES, "App updates", NotificationManager.IMPORTANCE_LOW, "A new version of Photon is ready")
     }
 
