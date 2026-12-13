@@ -26,7 +26,7 @@ net.createServer(socket => {
   const peer = socket.remoteAddress?.replace('::ffff:', '') ?? '';
   if (ALLOWED_IPS.length && !ALLOWED_IPS.includes(peer)) { log('rejected', peer); socket.destroy(); return; }
   log('logger connected', peer, MODE);
-  if (MODE === 'relay') { relay(socket, { host: UP_HOST, port: Number(UP_PORT || 502), log }); return; }
+  if (MODE === 'relay') { relay(socket, { host: UP_HOST, port: Number(UP_PORT || 502), log, blockParams: (process.env.BLOCK_PARAMS || '').split(',').map(Number).filter(n => n > 0) }); return; }
   let buffer = Buffer.alloc(0), tid = 1, devcode = 0, pending = null, timer = null, protocolChecked = false;
 
   const ask = command => {

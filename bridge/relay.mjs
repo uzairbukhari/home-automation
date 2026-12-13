@@ -1,11 +1,11 @@
 // Transparent relay: the logger's connection is forwarded byte for byte to the vendor cloud (DessMonitor/SmartESS) and back,
 // so the vendor app and cloud commands keep working. Frames are decoded only to log them; nothing is changed or injected.
 import net from 'node:net';
-import { decode } from './eybond.mjs';
+import { decode, encode } from './eybond.mjs';
 
 const hex = b => Buffer.from(b).toString('hex').match(/../g)?.join(' ') ?? '';
 
-export function relay(logger, { host, port, log, maxLogged = 400 }) {
+export function relay(logger, { host, port, log, maxLogged = 400, blockParams = [] }) {
   const peer = logger.remoteAddress?.replace('::ffff:', '') ?? '';
   const upstream = net.connect({ host, port });
   let toCloud = Buffer.alloc(0), toLogger = Buffer.alloc(0), logged = 0, upOpen = false, queued = [];
@@ -22,7 +22,19 @@ export function relay(logger, { host, port, log, maxLogged = 400 }) {
     if (upOpen) upstream.write(chunk); else queued.push(chunk);
   });
   upstream.on('connect', () => { upOpen = true; log('upstream connected', `${host}:${port}`); for (const c of queued) upstream.write(c); queued = []; });
-  upstream.on('data', chunk => { stats.fromCloud += chunk.length; show('cloud->logger', chunk, b); logger.write(chunk); });
+  // Experiment switch: cloud writes (fc=3) to the listed collector parameters are not passed to the logger; the bridge acknowledges them to the cloud itself.
+  let held = Buffer.alloc(0);
+  const forwardToLogger = chunk => {
+    if (!blockParams.length) { logger.write(chunk); return; }
+    const { frames, rest } = decode(Buffer.concat([held, chunk])); held = rest;
+    for (const f of frames) {
+      if (f.fc === 3 && blockParams.includes(f.payload[0])) {
+        log('BLOCKED cloud write to parameter', f.payload[0], hex(f.payload));
+        upstream.write(encode({ tid: f.tid, devcode: 258, addr: f.addr, fc: 3, payload: Buffer.from([0, f.payload[0]]) }));
+      } else logger.write(encode(f));
+    }
+  };
+  upstream.on('data', chunk => { stats.fromCloud += chunk.length; show('cloud->logger', chunk, b); forwardToLogger(chunk); });
   logger.on('end', () => log('logger sent FIN (closed politely)'));
   upstream.on('end', () => log('cloud sent FIN (closed politely)'));
   logger.on('timeout', () => log('logger socket timeout'));
