@@ -8,7 +8,8 @@ import { dayStats } from './day-stats';
 import type { DailySummary } from './telemetry';
 import { statisticsByDevice } from './device-statistics';
 import { gridMeter, isMonitoredName } from './meter-history';
-const ESTIMATE_MIN_HOURS=23,MAX_ESTIMATE_DAYS=93;
+// Saved to date counts every cycle from the one that ends in May 2025 (28 Apr 2025 on), priced with the current tariff table.
+const SAVED_FROM='2025-04-28',ESTIMATE_MIN_HOURS=23,MAX_ESTIMATE_DAYS=93;
 export function reportRange(params:URLSearchParams,billingDay:number){const today=localDate(),range=params.get('range')??'month';let from=today,to=today;if(range==='week')from=shiftDate(today,-6);else if(range==='month')from=today.slice(0,8)+'01';else if(range==='cycle'){from=billingCycle(today,billingDay);for(let back=Math.min(36,Math.max(0,Math.floor(Number(params.get('back')))||0));back>0;back--)from=billingCycle(shiftDate(from,-1),billingDay);const end=cycleEnd(from);if(end<today)to=end;else to=today;}else if(range==='custom'){from=params.get('from')??'';to=params.get('to')??'';}else if(range!=='today')throw new Error('Invalid report period');if(!validDate(from)||!validDate(to)||from>to||to>today||Date.parse(to)-Date.parse(from)>3660*86400000)throw new Error('Choose a valid report period of at most ten years');const count=Math.round((Date.parse(to)-Date.parse(from))/86400000)+1;return{from,to,previousFrom:shiftDate(from,-count),previousTo:shiftDate(from,-1),days:count};}
 export async function energyReports(userId:string,params:URLSearchParams){
   const db=database(),settings=await savedSettings(userId),range=reportRange(params,settings.billingDay),deviceFilter=params.get('device'),roomFilter=params.get('room');
@@ -73,8 +74,8 @@ export async function energyReports(userId:string,params:URLSearchParams){
    saving=(grid:number,solar:number)=>unprotectedBill(grid+solar)-protectedBill(grid),
    projectedGrid=gridKwh===null?null:gridKwh/elapsed*cycleLength,projectedSolar=solarUnits===null?null:solarUnits/elapsed*cycleLength,
    monthName=new Date(cycleTo+'T12:00:00Z').toLocaleDateString('en-GB',{month:'long',timeZone:'UTC'}),label=monthName+' '+cycleTo.slice(2,4);
-  // Everything saved since the tariff table applies: per cycle, over the days that have both a grid and a solar figure.
-  const everyDay=await db.prepare("SELECT entity_id,period,grid_kwh,solar_kwh,solar_source,grid_source FROM solar_energy_periods WHERE period_type='day' AND period>=? AND period<=?").bind(iescoTariff.effectiveAt,localDate()).all<{entity_id:string;period:string;grid_kwh:number|null;solar_kwh:number|null;solar_source:string;grid_source:string}>();
+  // Everything saved since May 2025: per cycle, over the days that have both a grid and a solar figure.
+  const everyDay=await db.prepare("SELECT entity_id,period,grid_kwh,solar_kwh,solar_source,grid_source FROM solar_energy_periods WHERE period_type='day' AND period>=? AND period<=?").bind(SAVED_FROM,localDate()).all<{entity_id:string;period:string;grid_kwh:number|null;solar_kwh:number|null;solar_source:string;grid_source:string}>();
   const dayGrid=new Map<string,number>(),daySolar=new Map<string,number>(),cycleSums=new Map<string,{grid:number;solar:number}>();
   for(const r of everyDay.results){if(r.grid_kwh!==null&&((meterId&&r.entity_id===meterId&&(r.grid_source==='meter-counter'||r.grid_source==='device-statistics'))||r.grid_source.startsWith('provider:'))&&(!dayGrid.has(r.period)||(meterId&&r.entity_id===meterId)))dayGrid.set(r.period,r.grid_kwh);if(r.solar_kwh!==null&&(r.solar_source.startsWith('provider:')||r.solar_source==='counter'))daySolar.set(r.period,r.solar_kwh);}
   for(const [day,solar] of daySolar){const cycle=billingCycle(day,settings.billingDay),grid=dayGrid.get(day)??(iescoBills[cycle]?0:undefined);if(grid===undefined)continue;const sums=cycleSums.get(cycle)??{grid:0,solar:0};sums.grid+=grid;sums.solar+=solar;cycleSums.set(cycle,sums);}
