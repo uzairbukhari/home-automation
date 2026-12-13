@@ -4,6 +4,7 @@ import net from 'node:net';
 import { buildQuery, parseReply, parseQpigs } from './pi30.mjs';
 import { encode, decode, FC } from './eybond.mjs';
 import { relay } from './relay.mjs';
+import { runMaster } from './master.mjs';
 
 const PORT = Number(process.env.PORT || 8899), APP_URL = (process.env.APP_URL || '').replace(/\/$/, ''), SECRET = process.env.LIVE_PUSH_SECRET || '';
 const POLL_MS = Number(process.env.POLL_MS || 5000), PUSH_MS = Number(process.env.PUSH_MS || 15000), DEBUG = process.env.BRIDGE_DEBUG === '1';
@@ -26,6 +27,7 @@ net.createServer(socket => {
   const peer = socket.remoteAddress?.replace('::ffff:', '') ?? '';
   if (ALLOWED_IPS.length && !ALLOWED_IPS.includes(peer)) { log('rejected', peer); socket.destroy(); return; }
   log('logger connected', peer, MODE);
+  if (MODE === 'master') { runMaster(socket, { log, push, pollMs: POLL_MS, pushMs: PUSH_MS, maxSeconds: Number(process.env.MASTER_MAX_SECONDS || 420) }); return; }
   if (MODE === 'relay') { relay(socket, { host: UP_HOST, port: Number(UP_PORT || 502), log, blockParams: (process.env.BLOCK_PARAMS || '').split(',').map(Number).filter(n => n > 0), probeParams: (process.env.PROBE_PARAMS || '').split(',').map(Number).filter(n => n > 0) }); return; }
   let buffer = Buffer.alloc(0), tid = 1, devcode = 0, pending = null, timer = null, protocolChecked = false;
 
