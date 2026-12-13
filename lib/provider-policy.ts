@@ -22,7 +22,8 @@ export async function reserveProviderRequest(provider:ProviderId,purpose:string,
   const discretionary=Math.floor(available*.8),priority=purpose==='command'||purpose==='confirmation'||purpose==='auth';
   const days=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth()+1,0)).getUTCDate();
   const paced=Math.floor(discretionary*now.getUTCDate()/days);
-  const limit=priority?available:purpose==='history'?Math.floor(paced*.8):paced;
+  // History is already capped per day (TUYA_HISTORY_DAILY_CALLS), so it may use the whole discretionary share rather than a slice of the pacing line; otherwise live collection can starve it and billing loses days.
+  const limit=priority?available:purpose==='history'?discretionary:paced;
   // The month's calls are counted once, when its budget row does not exist yet; the range (not substr) lets the timestamp index serve it.
   const next=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth()+1,1)).toISOString();
   await appDb().prepare('INSERT OR IGNORE INTO provider_budget(provider,period,used) SELECT ?,?,(SELECT COUNT(*) FROM provider_requests WHERE provider=? AND timestamp>=? AND timestamp<?) WHERE NOT EXISTS (SELECT 1 FROM provider_budget WHERE provider=? AND period=?)').bind(provider,month,provider,month+'-01',next,provider,month).run();

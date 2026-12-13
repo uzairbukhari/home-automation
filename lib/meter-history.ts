@@ -4,6 +4,7 @@ import { lookbackDays } from './provider-sync';
 import { localDate, shiftDate } from './measurements';
 import { TuyaProvider } from './providers/tuya';
 import { cachedDevices, storeTuyaLogs } from './tuya-store';
+import { seedMeterDays } from './meter-manual-days';
 import { STATISTICS_SOURCE, COUNTER_SOURCE, deviceStatistics } from './device-statistics';
 
 export type Meter = { id: string; name: string };
@@ -76,6 +77,7 @@ export async function counterDaily(meterId: string, from: string, to: string) {
 export async function meterHistoryStep(budgetMs = 25000, only?: Meter) {
   const meter = only ?? await gridMeter(); if (!meter) return { status: 'no_meter' };
   const device = (await cachedDevices(true)).find(d => d.id === meter.id); if (!device) return { status: 'meter_not_cached' };
+  if (!only) await seedMeterDays(meter.id).catch(() => 0);
   const has = (c: string) => device.capabilities.some(cap => cap.code === c);
   const code = COUNTERS.find(has) ?? (has(INCREMENT) ? INCREMENT : null); if (!code) return { status: 'no_energy_register', codes: device.capabilities.map(c => c.code) };
   // Increment logs are stored as add_ele_log, decoded with add_ele's own scale and unit.
@@ -113,6 +115,7 @@ export async function meterHistoryStep(budgetMs = 25000, only?: Meter) {
     await save(from, '', to);
   }
   const days = await writeCounterDays(meter.id, code, firstDate);
+  if (!only) await seedMeterDays(meter.id).catch(() => 0);
   return { status: from >= now ? 'caught_up' : 'in_progress', meter: meter.name, code, windows, logs, days, coveredThrough: new Date(Math.min(from, now)).toISOString(), error: lastError, statistics };
 }
 
