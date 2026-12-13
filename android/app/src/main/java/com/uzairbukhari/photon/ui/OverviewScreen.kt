@@ -24,8 +24,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.ui.platform.LocalContext
 import com.uzairbukhari.photon.data.withLive
 import com.uzairbukhari.photon.work.HomeLink
@@ -55,6 +53,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.ui.draw.alpha
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -122,35 +129,72 @@ fun OverviewScreen(
         }
     }
 
+    val toggleLive = {
+        if (live.on) model.live.stop()
+        else if (HomeLink.wifi(context) == null) onMessage("Live values need your home Wi-Fi.")
+        else model.live.start { HomeLink.wifi(context) }
+    }
+
     PullToRefreshBox(isRefreshing = state.refreshing, onRefresh = { model.load(pull = true) }, modifier = Modifier.fillMaxSize()) {
         Column(
             Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Header(
-                state, live, onRefresh = model::refreshFromInverter, onToggleConnections = { showConnections = !showConnections },
-                onToggleLive = {
-                    if (live.on) model.live.stop()
-                    else if (HomeLink.wifi(context) == null) onMessage("Live values need your home Wi-Fi.")
-                    else model.live.start { HomeLink.wifi(context) }
-                },
-            )
+            Header(state, live, onRefresh = model::refreshFromInverter, onToggleConnections = { showConnections = !showConnections })
             when {
                 state.loading -> Row(Modifier.fillMaxWidth().padding(48.dp), horizontalArrangement = Arrangement.Center) { CircularProgressIndicator() }
                 state.latest == null -> Banner(state.error ?: "No readings yet.", MaterialTheme.colorScheme.error)
                 else -> {
                     val values = live.values
                     // Live readings replace the saved ones for display only; nothing is stored.
-                    if (live.on && values != null) Content(state.latest!!.withLive(values, live.atMillis), state.copy(offline = false), showConnections, scenarios, devices, wide, onOpenAutomations)
-                    else Content(state.latest!!, state, showConnections, scenarios, devices, wide, onOpenAutomations)
+                    if (live.on && values != null) Content(state.latest!!.withLive(values, live.atMillis), state.copy(offline = false), showConnections, scenarios, devices, wide, onOpenAutomations, live, toggleLive)
+                    else Content(state.latest!!, state, showConnections, scenarios, devices, wide, onOpenAutomations, live, toggleLive)
                 }
             }
         }
     }
 }
 
+/**
+ * The Live control sits with the animation it drives: a pill above the scene (Go live, Linking, then a pulsing LIVE),
+ * and the whole scene gets a soft green frame while readings are streaming.
+ */
 @Composable
-private fun Header(state: OverviewState, live: LiveUi, onRefresh: () -> Unit, onToggleConnections: () -> Unit, onToggleLive: () -> Unit) {
+private fun LiveScene(live: LiveUi, onToggle: () -> Unit, scene: @Composable () -> Unit) {
+    val streaming = live.on && live.values != null
+    val pulse by rememberInfiniteTransition(label = "live-dot").animateFloat(
+        initialValue = 0.35f, targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "live-dot-alpha",
+    )
+    val frame = if (streaming) Modifier.border(2.dp, Hues.Battery.copy(alpha = 0.55f), RoundedCornerShape(28.dp)) else Modifier
+    Column(Modifier.fillMaxWidth().then(frame).padding(if (streaming) 4.dp else 0.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+            val container = if (streaming) Hues.Battery.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceContainerHigh
+            val content = if (streaming) Hues.Battery else MaterialTheme.colorScheme.onSurface
+            Row(
+                Modifier.heightIn(min = 40.dp).clip(CircleShape).background(container).clickable(onClick = onToggle).padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                when {
+                    streaming -> Box(Modifier.size(9.dp).alpha(pulse).clip(CircleShape).background(Hues.Battery))
+                    live.on -> CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = content)
+                    else -> Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = content, modifier = Modifier.size(18.dp))
+                }
+                Text(
+                    when { streaming -> "LIVE · tap to stop"; live.on -> "Linking… up to a minute · tap to cancel"; else -> "Go live" },
+                    style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = content,
+                )
+            }
+        }
+        if (live.on && !streaming && live.message?.startsWith("Join") == true) {
+            Text(live.message.orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.fillMaxWidth())
+        }
+        scene()
+    }
+}
+
+@Composable
+private fun Header(state: OverviewState, live: LiveUi, onRefresh: () -> Unit, onToggleConnections: () -> Unit) {
     val haptic = LocalHapticFeedback.current
     val observed = parseInstant(state.latest?.updatedAt)
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -158,15 +202,12 @@ private fun Header(state: OverviewState, live: LiveUi, onRefresh: () -> Unit, on
             Text("Home", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onBackground)
             val subtitle = when {
                 live.on && live.values != null -> "Live · updating every few seconds"
-                live.on -> live.message ?: "Connecting…"
                 state.offline -> "Offline · saved ${freshnessLabel(state.savedAtMillis).removePrefix("Updated ")}"
                 state.latest != null -> freshnessLabel(observed)
                 else -> ""
             }
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        if (live.on) FilledTonalButton(onClick = onToggleLive) { Text("Stop live") }
-        else OutlinedButton(onClick = onToggleLive) { Text("Live") }
         ConnectionChip(state.providers, onToggleConnections)
         IconButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.ContextClick); onRefresh() }, enabled = !state.refreshing) {
             Icon(Icons.Filled.Refresh, contentDescription = "Collect new readings now", tint = MaterialTheme.colorScheme.primary)
@@ -177,7 +218,7 @@ private fun Header(state: OverviewState, live: LiveUi, onRefresh: () -> Unit, on
 @Composable
 private fun Content(
     latest: SolarLatest, state: OverviewState, showConnections: Boolean, scenarios: ScenariosViewModel,
-    devices: DevicesViewModel, wide: Boolean, onOpenAutomations: () -> Unit,
+    devices: DevicesViewModel, wide: Boolean, onOpenAutomations: () -> Unit, live: LiveUi, onToggleLive: () -> Unit,
 ) {
     val observed = parseInstant(latest.updatedAt)
     val fresh = !latest.stale && !isStale(observed) && !state.offline
@@ -190,14 +231,14 @@ private fun Content(
         // Unfolded screen: the scene on the left, everything you act on beside it.
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
             Column(Modifier.weight(1.15f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                EnergyFlow(snapshot, latest.today, lastReading = observed?.let { clockTime(it) })
+                LiveScene(live, onToggleLive) { EnergyFlow(snapshot, latest.today, lastReading = observed?.let { clockTime(it) }) }
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 HomeDetails(latest, state, scenarios, devices, fresh, onOpenAutomations)
             }
         }
     } else {
-        EnergyFlow(snapshot, latest.today, lastReading = observed?.let { clockTime(it) })
+        LiveScene(live, onToggleLive) { EnergyFlow(snapshot, latest.today, lastReading = observed?.let { clockTime(it) }) }
         HomeDetails(latest, state, scenarios, devices, fresh, onOpenAutomations)
     }
 
