@@ -5,11 +5,11 @@ import { decode } from './eybond.mjs';
 
 const hex = b => Buffer.from(b).toString('hex').match(/../g)?.join(' ') ?? '';
 
-export function relay(logger, { host, port, log, maxLogged = 200 }) {
+export function relay(logger, { host, port, log, maxLogged = 400 }) {
   const peer = logger.remoteAddress?.replace('::ffff:', '') ?? '';
   const upstream = net.connect({ host, port });
   let toCloud = Buffer.alloc(0), toLogger = Buffer.alloc(0), logged = 0, upOpen = false, queued = [];
-  const stats = { fromLogger: 0, fromCloud: 0 };
+  const stats = { fromLogger: 0, fromCloud: 0 }, startedAt = Date.now();
   const show = (dir, chunk, state) => {
     state.buf = Buffer.concat([state.buf, chunk]);
     const { frames, rest } = decode(state.buf); state.buf = rest;
@@ -23,8 +23,11 @@ export function relay(logger, { host, port, log, maxLogged = 200 }) {
   });
   upstream.on('connect', () => { upOpen = true; log('upstream connected', `${host}:${port}`); for (const c of queued) upstream.write(c); queued = []; });
   upstream.on('data', chunk => { stats.fromCloud += chunk.length; show('cloud->logger', chunk, b); logger.write(chunk); });
+  logger.on('end', () => log('logger sent FIN (closed politely)'));
+  upstream.on('end', () => log('cloud sent FIN (closed politely)'));
+  logger.on('timeout', () => log('logger socket timeout'));
   // Closing either side closes the other: the logger redials by itself and starts a fresh pair.
-  const end = why => { log('relay closed', why, JSON.stringify(stats)); logger.destroy(); upstream.destroy(); };
+  const end = why => { log('relay closed', why, JSON.stringify({ ...stats, seconds: Math.round((Date.now() - startedAt) / 1000) })); logger.destroy(); upstream.destroy(); };
   logger.on('error', e => end(`logger ${e.code || e}`)); upstream.on('error', e => end(`upstream ${e.code || e}`));
   logger.on('close', () => end('logger closed')); upstream.on('close', () => end('upstream closed'));
   log('relay started for', peer);
