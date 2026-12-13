@@ -661,6 +661,14 @@ private fun AppliancesTab(model: EnergyViewModel) {
                 Box(Modifier.weight(1f)) { Card { Stat("From grid", kwh(b.gridKwh), Grid) } }
                 Box(Modifier.weight(1f)) { Card { Stat("From solar", kwh(b.solarKwh), Solar) } }
             }
+            Card {
+                Stat("Total units", kwh(if (b.gridKwh == null && b.solarKwh == null) null else (b.gridKwh ?: 0.0) + (b.solarKwh ?: 0.0)), MaterialTheme.colorScheme.onSurface)
+                Text(
+                    "Grid plus solar",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             GroupCard("By device", data.devices)
         }
     }

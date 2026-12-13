@@ -196,6 +196,11 @@ export function ReportScreen() {
               <strong>{number(bill.solarKwh)}</strong>
               <small>units</small>
             </div>
+            <div>
+              <span>Total units</span>
+              <strong>{bill.gridKwh === null && bill.solarKwh === null ? '—' : number((bill.gridKwh ?? 0) + (bill.solarKwh ?? 0))}</strong>
+              <small>grid plus solar</small>
+            </div>
           </div>
           {report.typicalDay && <TypicalDay days={report.typicalDays} hours={report.typicalDay} />}
           <MoneySplit
