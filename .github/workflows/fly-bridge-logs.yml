@@ -1,0 +1,12 @@
+name: Bridge logs
+# Prints the inverter bridge's recent logs (Fly.io) into this run's output.
+on:
+  workflow_dispatch:
+jobs:
+  logs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+      - run: flyctl logs -a photon-inverter-bridge --no-tail | tail -150
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}

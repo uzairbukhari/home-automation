@@ -28,3 +28,18 @@ test('live push needs the secret and keeps only the newest reading',async()=>{
   assert.equal((await call('s3cret',{qpigs:'b',data:{batteryCapacity:51}})).status,200);
   assert.equal((await readLiveReading()).data.batteryCapacity,51);
 });
+test('relay forwards bytes both ways unchanged',async()=>{
+  const net=require('node:net'),{relay}=await import('../bridge/relay.mjs'),{encode}=await import('../bridge/eybond.mjs');
+  const cloudGot=[],loggerGot=[];
+  const cloud=net.createServer(s=>{s.on('data',d=>{cloudGot.push(d);s.write(Buffer.from('from-cloud'));});}).listen(0);
+  await new Promise(r=>cloud.on('listening',r));
+  const bridge=net.createServer(s=>relay(s,{host:'127.0.0.1',port:cloud.address().port,log:()=>{}})).listen(0);
+  await new Promise(r=>bridge.on('listening',r));
+  const frame=encode({tid:1,devcode:5,fc:1,payload:Buffer.from('SN')});
+  const logger=net.connect(bridge.address().port,'127.0.0.1');
+  logger.on('data',d=>loggerGot.push(d));
+  await new Promise(r=>logger.on('connect',r));logger.write(frame);
+  await new Promise(r=>setTimeout(r,200));
+  assert.equal(Buffer.concat(cloudGot).toString('hex'),frame.toString('hex'));assert.equal(Buffer.concat(loggerGot).toString(),'from-cloud');
+  logger.destroy();bridge.close();cloud.close();
+});

@@ -3,9 +3,12 @@
 import net from 'node:net';
 import { buildQuery, parseReply, parseQpigs } from './pi30.mjs';
 import { encode, decode, FC } from './eybond.mjs';
+import { relay } from './relay.mjs';
 
 const PORT = Number(process.env.PORT || 8899), APP_URL = (process.env.APP_URL || '').replace(/\/$/, ''), SECRET = process.env.LIVE_PUSH_SECRET || '';
 const POLL_MS = Number(process.env.POLL_MS || 5000), PUSH_MS = Number(process.env.PUSH_MS || 15000), DEBUG = process.env.BRIDGE_DEBUG === '1';
+// BRIDGE_MODE=relay (default): forward the logger to the vendor cloud and only log. BRIDGE_MODE=active: also answer and query the inverter locally (needs the cloud to be bypassed).
+const MODE = process.env.BRIDGE_MODE || 'relay', [UP_HOST, UP_PORT] = (process.env.UPSTREAM || 'vip1.eybond.com:502').split(':');
 const ALLOWED_IPS = (process.env.ALLOWED_IPS || '').split(',').map(s => s.trim()).filter(Boolean);
 const log = (...a) => console.log(new Date().toISOString(), ...a);
 const hex = b => Buffer.from(b).toString('hex').match(/../g)?.join(' ') ?? '';
@@ -22,7 +25,8 @@ async function push(body) {
 net.createServer(socket => {
   const peer = socket.remoteAddress?.replace('::ffff:', '') ?? '';
   if (ALLOWED_IPS.length && !ALLOWED_IPS.includes(peer)) { log('rejected', peer); socket.destroy(); return; }
-  log('logger connected', peer);
+  log('logger connected', peer, MODE);
+  if (MODE === 'relay') { relay(socket, { host: UP_HOST, port: Number(UP_PORT || 502), log }); return; }
   let buffer = Buffer.alloc(0), tid = 1, devcode = 0, pending = null, timer = null, protocolChecked = false;
 
   const ask = command => {
