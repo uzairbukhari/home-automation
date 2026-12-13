@@ -27,3 +27,17 @@ fun dayLabel(date: String): String = runCatching {
     val dow = d.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.US)
     "$dow ${d.dayOfMonth} ${d.month.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.US)}"
 }.getOrDefault(date)
+
+/** Fractions of the day (0..1) when the home was drawing power from the grid. */
+fun drawSegments(day: GridDayStats, zone: ZoneId = Karachi): List<Pair<Float, Float>> {
+    val date = runCatching { LocalDate.parse(day.date) }.getOrNull() ?: return emptyList()
+    val dayStart = date.atStartOfDay(zone).toInstant().toEpochMilli()
+    val dayMs = 24 * 3_600_000f
+    return day.draws.mapNotNull { draw ->
+        val start = runCatching { Instant.parse(draw.start).toEpochMilli() }.getOrNull() ?: return@mapNotNull null
+        val end = runCatching { Instant.parse(draw.end).toEpochMilli() }.getOrNull() ?: (start + draw.minutes * 60_000L)
+        val from = ((start - dayStart) / dayMs).coerceIn(0f, 1f)
+        val to = ((end - dayStart) / dayMs).coerceIn(0f, 1f)
+        if (to > from) from to to else null
+    }
+}

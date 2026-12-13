@@ -465,6 +465,9 @@ private fun GridTab(model: EnergyViewModel) {
                         Text(dayLabel(day.date).take(3), Modifier.width(44.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         val segments = outageSegments(day)
                         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f).height(12.dp).clip(RoundedCornerShape(6.dp)).background(Grid.copy(alpha = 0.28f))) {
+                            drawSegments(day).forEach { (from, to) ->
+                                Box(Modifier.offset(x = maxWidth * from).width((maxWidth * (to - from)).coerceAtLeast(2.dp)).fillMaxHeight().background(Grid))
+                            }
                             segments.forEach { (from, to) ->
                                 Box(Modifier.offset(x = maxWidth * from).width((maxWidth * (to - from)).coerceAtLeast(3.dp)).fillMaxHeight().background(Hues.Discharging))
                             }
@@ -472,7 +475,8 @@ private fun GridTab(model: EnergyViewModel) {
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Text("■ grid on", style = MaterialTheme.typography.labelSmall, color = Grid)
+                    Text("■ drawing from grid", style = MaterialTheme.typography.labelSmall, color = Grid)
+                    Text("■ grid on, not drawing", style = MaterialTheme.typography.labelSmall, color = Grid.copy(alpha = 0.4f))
                     Text("■ cut, on battery", style = MaterialTheme.typography.labelSmall, color = Hues.Discharging)
                 }
             }
