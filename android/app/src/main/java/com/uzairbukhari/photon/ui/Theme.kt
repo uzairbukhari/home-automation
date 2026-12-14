@@ -104,17 +104,64 @@ private val Ocean = darkColorScheme(
     error = Color(0xFFFF9B8F),
 )
 
+/** Forest: deep green with fresh mint highlights. */
+private val Forest = darkColorScheme(
+    primary = Color(0xFF6EE7A8), onPrimary = Color(0xFF05210F),
+    primaryContainer = Color(0xFF14532D), onPrimaryContainer = Color(0xFFD1FAE5),
+    secondaryContainer = Color(0xFF1D4A33), onSecondaryContainer = Color(0xFFE3FBEC),
+    background = Color(0xFF0A1A12), onBackground = Color(0xFFE5F5EB),
+    surface = Color(0xFF0A1A12), onSurface = Color(0xFFE5F5EB),
+    surfaceVariant = Color(0xFF16301F), onSurfaceVariant = Color(0xFFA3C4B0),
+    surfaceContainer = Color(0xFF102418), outline = Color(0xFF2A5439), error = Color(0xFFFF8A80),
+)
+
+/** Midnight: true black (saves battery on OLED screens) with violet highlights. */
+private val Midnight = darkColorScheme(
+    primary = Color(0xFFB69CFF), onPrimary = Color(0xFF1B0B45),
+    primaryContainer = Color(0xFF3B2A78), onPrimaryContainer = Color(0xFFEADFFF),
+    secondaryContainer = Color(0xFF2A2250), onSecondaryContainer = Color(0xFFEDE7FF),
+    background = Color(0xFF000000), onBackground = Color(0xFFECE8F7),
+    surface = Color(0xFF000000), onSurface = Color(0xFFECE8F7),
+    surfaceVariant = Color(0xFF17142B), onSurfaceVariant = Color(0xFFA9A3C4),
+    surfaceContainer = Color(0xFF0E0C1C), outline = Color(0xFF2E2950), error = Color(0xFFFF8A80),
+)
+
+/** Sunset: warm cream with orange highlights. */
+private val Sunset = lightColorScheme(
+    primary = Color(0xFFD9480F), onPrimary = Color.White,
+    primaryContainer = Color(0xFFFFE0CC), onPrimaryContainer = Color(0xFF4A1700),
+    secondaryContainer = Color(0xFFFFEBB8), onSecondaryContainer = Color(0xFF3F2C00),
+    background = Color(0xFFFFF6EC), onBackground = Color(0xFF2B1B10),
+    surface = Color(0xFFFFF6EC), onSurface = Color(0xFF2B1B10),
+    surfaceVariant = Color(0xFFFCE7D2), onSurfaceVariant = Color(0xFF7A5A44),
+    surfaceContainer = Color(0xFFFFFFFF), outline = Color(0xFFEBCDB0), error = Color(0xFFB3261E),
+)
+
+/** Rose: soft blush with raspberry highlights. */
+private val Rose = lightColorScheme(
+    primary = Color(0xFFBE185D), onPrimary = Color.White,
+    primaryContainer = Color(0xFFFFD9E8), onPrimaryContainer = Color(0xFF45082A),
+    secondaryContainer = Color(0xFFFBD5E0), onSecondaryContainer = Color(0xFF3F0B22),
+    background = Color(0xFFFFF1F5), onBackground = Color(0xFF2E1520),
+    surface = Color(0xFFFFF1F5), onSurface = Color(0xFF2E1520),
+    surfaceVariant = Color(0xFFFCE4EC), onSurfaceVariant = Color(0xFF80566A),
+    surfaceContainer = Color(0xFFFFFFFF), outline = Color(0xFFF1C7D6), error = Color(0xFFB3261E),
+)
+
+/** Themes with their own fixed colours: key to (dark?, scheme). */
+private val Custom = mapOf("candy" to (false to Candy), "ocean" to (true to Ocean), "forest" to (true to Forest), "midnight" to (true to Midnight), "sunset" to (false to Sunset), "rose" to (false to Rose))
+fun isCustomTheme(mode: String) = mode in Custom
+
 @Composable
 fun PhotonTheme(mode: String = "system", dynamic: Boolean = false, content: @Composable () -> Unit) {
-    val dark = when (mode) {
-        "dark", "ocean" -> true
-        "light", "candy" -> false
+    val dark = Custom[mode]?.first ?: when (mode) {
+        "dark" -> true
+        "light" -> false
         else -> isSystemInDarkTheme()
     }
     val context = androidx.compose.ui.platform.LocalContext.current
     val scheme = when {
-        mode == "candy" -> Candy
-        mode == "ocean" -> Ocean
+        Custom[mode] != null -> Custom.getValue(mode).second
         dynamic && android.os.Build.VERSION.SDK_INT >= 31 ->
             if (dark) androidx.compose.material3.dynamicDarkColorScheme(context) else androidx.compose.material3.dynamicLightColorScheme(context)
         dark -> Dark

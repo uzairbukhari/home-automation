@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.background
 import androidx.compose.ui.draw.clip
@@ -23,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -123,6 +125,23 @@ private fun <T> Loading(section: Section<T>, content: @Composable (T) -> Unit) {
         }
         section.loading -> Box(Modifier.fillMaxWidth().padding(48.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         section.error != null -> Text(section.error, color = MaterialTheme.colorScheme.error)
+    }
+}
+
+/** One source of energy: a coloured dot, its name and amount, and a bar showing its share of the whole. */
+@Composable
+private fun ShareRow(label: String, amount: String, share: Double?, color: Color) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.size(10.dp).clip(RoundedCornerShape(5.dp)).background(color))
+                Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+            }
+            Text(amount + (share?.let { "  ·  ${"%.0f".format(Locale.US, it * 100)}%" } ?: ""), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+        }
+        Surface(Modifier.fillMaxWidth().height(6.dp), shape = RoundedCornerShape(3.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+            Box(Modifier.fillMaxWidth((share ?: 0.0).toFloat().coerceIn(0.01f, 1f)).height(6.dp).clip(RoundedCornerShape(3.dp)).background(color))
+        }
     }
 }
 
@@ -258,15 +277,19 @@ private fun TotalsTab(model: EnergyViewModel) {
             }
             Card {
                 Text("This month", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Stat("Home used", kwh(data.month.homeKwh), Home)
-                    Stat("From grid", kwh(data.month.gridKwh), Grid)
-                    Stat("From solar", kwh(data.month.solarKwh), Solar)
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(kwh(data.month.homeKwh), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold, color = Home)
+                    Text("  used by the home", Modifier.padding(bottom = 4.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+                val source = (data.month.solarKwh ?: 0.0) + (data.month.gridKwh ?: 0.0)
+                ShareRow("From solar", kwh(data.month.solarKwh), if (source > 0) (data.month.solarKwh ?: 0.0) / source else null, Solar)
+                ShareRow("From grid", kwh(data.month.gridKwh), if (source > 0) (data.month.gridKwh ?: 0.0) / source else null, Grid)
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Stat("Battery in", kwh(data.month.batteryChargeKwh), Hues.Battery)
-                    Stat("Battery out", kwh(data.month.batteryDischargeKwh), Hues.Battery)
+                    Stat("Battery charged", kwh(data.month.batteryChargeKwh), Hues.Battery)
+                    Stat("Battery used", kwh(data.month.batteryDischargeKwh), Hues.Battery)
                 }
+                Note("The battery's charging figure reads low on this inverter; see Battery for the estimate.")
                 Note(data.gridMeter?.let { "Grid import is measured by your $it." } ?: "Grid import is integrated from the inverter.")
             }
             data.savings?.let { savings ->
@@ -385,7 +408,7 @@ private fun BatteryTab(model: EnergyViewModel) {
                 Text(cap.headline, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold, color = Hues.Battery)
                 val vs = cap.vsFirstPct?.let { Math.round(it).toInt() }
                 Note(
-                    if (cap.estimatedKwh == null) "Needs a few evenings when the battery only powers the house (${cap.samples} so far)."
+                    if (cap.estimatedKwh == null) "It measures on evenings with no sun and no charging, when only the battery runs the house: ${cap.samples} of ${cap.needed} found so far. Past days are being re-read, so this fills in over the next day or two, then grows by about one a night."
                     else "About ${num(cap.estimatedKwh, 1)} kWh" + when {
                         vs == null -> ""
                         vs == 0 -> ", the same as in the first month"
@@ -408,7 +431,8 @@ private fun BatteryTab(model: EnergyViewModel) {
             }
             Card {
                 Text(if (stats.since != null) "Since ${stats.since}" else "Lifetime", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
-                BatteryRow("Put into the battery", num(stats.chargedKwh, 0) + " kWh")
+                BatteryRow("Put in, as counted", num(stats.chargedKwh, 0) + " kWh")
+                if (batteryLow(stats) && stats.chargedEstimateKwh != null) BatteryRow("Probably really put in (estimate)", "~" + num(stats.chargedEstimateKwh, 0) + " kWh")
                 BatteryRow("Taken out of the battery", num(stats.dischargedKwh, 0) + " kWh")
                 BatteryRow("Days tracked", "${stats.trackedDays}")
             }
@@ -417,11 +441,11 @@ private fun BatteryTab(model: EnergyViewModel) {
     }
 }
 
-private fun batteryFootnote(stats: BatteryStats): String {
-    val low = stats.chargedKwh != null && stats.dischargedKwh != null && stats.dischargedKwh > stats.chargedKwh * 1.05
-    return (if (low) "The inverter counts less energy going in than coming out, so the charging figure is probably low. " else "") +
+private fun batteryLow(stats: BatteryStats) = stats.chargedKwh != null && stats.dischargedKwh != null && stats.dischargedKwh > stats.chargedKwh * 1.05
+
+private fun batteryFootnote(stats: BatteryStats): String =
+    (if (batteryLow(stats)) "More cannot come out than went in, so the charging figure is too low: the inverter misses part of the charging current (small currents and the solar-to-battery path). The estimate works backwards from what came out, allowing 3% loss each way; the counted figure is left as measured. " else "") +
         "Your battery does not report its own health, so the app works it out from the inverter's readings. Treat it as a guide."
-}
 
 @Composable
 private fun BatteryRow(label: String, value: String) {
@@ -464,13 +488,7 @@ private fun GridTab(model: EnergyViewModel) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(dayLabel(day.date).take(3), Modifier.width(44.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         val segments = outageSegments(day)
-                        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f).height(12.dp).clip(RoundedCornerShape(6.dp)).background(Grid.copy(alpha = 0.28f))) {
-                            gapSegments(day).forEach { (from, to) ->
-                                Box(Modifier.offset(x = maxWidth * from).width((maxWidth * (to - from)).coerceAtLeast(2.dp)).fillMaxHeight().background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)))
-                            }
-                            isolatedSegments(day).forEach { (from, to) ->
-                                Box(Modifier.offset(x = maxWidth * from).width((maxWidth * (to - from)).coerceAtLeast(3.dp)).fillMaxHeight().background(Hues.Warning.copy(alpha = 0.55f)))
-                            }
+                        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f).height(12.dp).clip(RoundedCornerShape(6.dp)).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))) {
                             drawSegments(day).forEach { (from, to) ->
                                 Box(Modifier.offset(x = maxWidth * from).width((maxWidth * (to - from)).coerceAtLeast(2.dp)).fillMaxHeight().background(Grid))
                             }
@@ -480,15 +498,11 @@ private fun GridTab(model: EnergyViewModel) {
                         }
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Text("■ drawing from grid", style = MaterialTheme.typography.labelSmall, color = Grid)
-                    Text("■ grid on, not drawing", style = MaterialTheme.typography.labelSmall, color = Grid.copy(alpha = 0.4f))
-                    Text("■ cut, on battery", style = MaterialTheme.typography.labelSmall, color = Hues.Discharging)
+                Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                    Text("■ Power cut", style = MaterialTheme.typography.labelMedium, color = Hues.Discharging)
+                    Text("■ Drawing from grid", style = MaterialTheme.typography.labelMedium, color = Grid)
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Text("■ no mains at inverter, meter online", style = MaterialTheme.typography.labelSmall, color = Hues.Warning.copy(alpha = 0.7f))
-                    Text("■ no readings", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+                Note("Everything else (grid on but not drawing, inverter-only drops, missing readings) stays as plain background.")
             }
             val measured = days.filter { it.voltage != null }
             if (measured.isNotEmpty()) Card {
@@ -650,24 +664,20 @@ private fun AppliancesTab(model: EnergyViewModel) {
             }
             SavingCard(b.current, b.currentBill, b.billWithoutSolar, b.savings, b.rateWithoutSolar)
             Card {
-                Stat("Saved to date", rupees(b.savedToDate), Hues.Battery)
-                Text(
-                    "${b.savedCycles} ${if (b.savedCycles == 1) "cycle" else "cycles"} counted",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(Modifier.weight(1f)) { Card { Stat("From grid", kwh(b.gridKwh), Grid) } }
-                Box(Modifier.weight(1f)) { Card { Stat("From solar", kwh(b.solarKwh), Solar) } }
+                Text("Saved to date", style = MaterialTheme.typography.labelLarge, color = Hues.Battery)
+                Text(rupees(b.savedToDate), style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+                val perCycle = if (b.savedCycles > 0 && b.savedToDate != null) b.savedToDate / b.savedCycles else null
+                Note("Over ${b.savedCycles} ${if (b.savedCycles == 1) "billing cycle" else "billing cycles"}" + (perCycle?.let { " · about ${rupees(it)} a cycle" } ?: ""))
             }
             Card {
-                Stat("Total units", kwh(if (b.gridKwh == null && b.solarKwh == null) null else (b.gridKwh ?: 0.0) + (b.solarKwh ?: 0.0)), MaterialTheme.colorScheme.onSurface)
-                Text(
-                    "Grid plus solar",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                val total = (b.gridKwh ?: 0.0) + (b.solarKwh ?: 0.0)
+                Text("Units this cycle", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(if (b.gridKwh == null && b.solarKwh == null) "—" else kwh(total), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                    Text("  grid plus solar", Modifier.padding(bottom = 4.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                ShareRow("From solar", kwh(b.solarKwh), if (total > 0) (b.solarKwh ?: 0.0) / total else null, Solar)
+                ShareRow("From grid", kwh(b.gridKwh), if (total > 0) (b.gridKwh ?: 0.0) / total else null, Grid)
             }
             GroupCard("By device", data.devices)
         }

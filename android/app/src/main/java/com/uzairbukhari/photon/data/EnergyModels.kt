@@ -165,6 +165,7 @@ data class BatteryCapacity(
     val estimatedKwh: Double? = null,
     val vsFirstPct: Double? = null,
     val samples: Int = 0,
+    val needed: Int = 5,
     val months: List<BatteryMonth> = emptyList(),
 )
 
@@ -191,6 +192,7 @@ data class BatteryDay(
 /** GET /api/solar/battery */
 @Serializable
 data class BatteryStats(
+    val chargedEstimateKwh: Double? = null,
     val capacityKwh: Double? = null,
     val warrantyCycles: Int = 3000,
     val trackedDays: Int = 0,

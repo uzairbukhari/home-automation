@@ -183,24 +183,28 @@ export function ReportScreen() {
               <span>Saved to date</span>
               <strong>{rupees(bill.savedToDate)}</strong>
               <small>
-                {bill.savedCycles} {bill.savedCycles === 1 ? 'cycle' : 'cycles'}
+                over {bill.savedCycles} {bill.savedCycles === 1 ? 'billing cycle' : 'billing cycles'}
+                {bill.savedCycles > 0 && bill.savedToDate != null ? ` · about ${rupees(bill.savedToDate / bill.savedCycles)} a cycle` : ''}
               </small>
             </div>
-            <div>
-              <span>From the grid</span>
-              <strong>{number(bill.gridKwh)}</strong>
-              <small>units</small>
-            </div>
-            <div>
-              <span>From solar</span>
-              <strong>{number(bill.solarKwh)}</strong>
-              <small>units</small>
-            </div>
-            <div>
-              <span>Total units</span>
+          </div>
+          <div className="unit-split">
+            <div className="unit-split-head">
+              <span>Units this cycle</span>
               <strong>{bill.gridKwh === null && bill.solarKwh === null ? '—' : number((bill.gridKwh ?? 0) + (bill.solarKwh ?? 0))}</strong>
               <small>grid plus solar</small>
             </div>
+            {(() => {
+              const solar = bill.solarKwh ?? 0, grid = bill.gridKwh ?? 0, total = solar + grid;
+              const rows: Array<[string, number, string]> = [['From solar', solar, 'var(--energy-solar)'], ['From the grid', grid, 'var(--energy-grid)']];
+              return rows.map(([label, kwh, color]) => (
+                <div className="unit-split-row" key={label}>
+                  <span><i style={{ background: color }} />{label}</span>
+                  <strong>{number(kwh)} units{total > 0 ? ` · ${Math.round((kwh / total) * 100)}%` : ''}</strong>
+                  <b><u style={{ width: `${total > 0 ? Math.max(1, (kwh / total) * 100) : 0}%`, background: color }} /></b>
+                </div>
+              ));
+            })()}
           </div>
           {report.typicalDay && <TypicalDay days={report.typicalDays} hours={report.typicalDay} />}
           <MoneySplit
