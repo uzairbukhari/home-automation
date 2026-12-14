@@ -490,3 +490,20 @@ html[data-theme='dark'] {
   .tab-intro { gap: 12px; }
   .favorite-chart-summaries > .section-heading { margin-bottom: 10px; }
 }
+
+/* Live view pill above the energy scene (Go live, Linking, LIVE). */
+.live-control { display: flex; flex-direction: column; align-items: center; gap: 8px; margin-bottom: 8px; border-radius: 20px; padding: 2px; }
+.live-control.is-live { box-shadow: 0 0 0 2px rgba(74, 222, 128, 0.45); }
+.live-pill { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--border); background: var(--muted); color: inherit; font: inherit; font-size: 0.8125rem; font-weight: 600; cursor: pointer; }
+.live-pill:hover { border-color: var(--muted-foreground); }
+.live-pill-icon { width: 0; height: 0; border-left: 8px solid currentColor; border-top: 5px solid transparent; border-bottom: 5px solid transparent; }
+.live-pill.linking .live-pill-icon { width: 14px; height: 14px; border: 2px solid var(--border); border-top-color: currentColor; border-radius: 50%; animation: live-spin 1s linear infinite; }
+.live-pill.live { background: rgba(74, 222, 128, 0.14); border-color: rgba(74, 222, 128, 0.5); color: #4ade80; }
+.live-pill.live .live-pill-icon { width: 9px; height: 9px; border: 0; border-radius: 50%; background: #4ade80; animation: live-pulse 1.2s ease-in-out infinite; }
+.live-note { margin: 0; font-size: 0.8125rem; color: var(--muted-foreground); }
+.live-help { max-width: 560px; display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; font-size: 0.8125rem; color: var(--muted-foreground); }
+.live-help p { margin: 0; }
+.live-help code { display: block; padding: 8px; border-radius: 8px; background: var(--muted); color: inherit; font-size: 0.75rem; overflow-x: auto; white-space: nowrap; }
+.live-help button { align-self: flex-start; min-height: 30px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--border); background: transparent; color: inherit; font: inherit; cursor: pointer; }
+@keyframes live-spin { to { transform: rotate(360deg); } }
+@keyframes live-pulse { 0%, 100% { opacity: 0.35; } 50% { opacity: 1; } }

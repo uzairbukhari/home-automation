@@ -134,3 +134,11 @@ test('live stream needs a pass, counts viewers and delivers readings',async()=>{
   req.destroy();await new Promise(r=>setTimeout(r,150));assert.equal(hub.viewers(),0);assert.ok(hub.idleSince()>0);
   server.close();
 });
+test('live values overlay the saved readings for display and the link command targets the bridge',()=>{
+  const {overlayLive,linkCommand}=require('../lib/live-overlay.ts');
+  const snap={updatedAt:'2026-12-14T10:00:00.000Z',readings:[{metric:'battery_soc',value:80,quality:'stale'},{metric:'solar_today',value:9,quality:'good'}]};
+  const out=overlayLive(snap,{batteryCapacity:78,pvPower:0},Date.parse('2026-12-14T10:05:00.000Z'));
+  assert.equal(out.readings[0].value,78);assert.equal(out.readings[0].quality,'good');assert.equal(out.readings[1].value,9);
+  assert.equal(out.updatedAt,'2026-12-14T10:05:00.000Z');assert.equal(snap.readings[0].value,80);
+  assert.match(linkCommand('1.2.3.4:8899'),/set>server=1\.2\.3\.4:8899;/);
+});
