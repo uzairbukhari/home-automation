@@ -29,6 +29,19 @@ test('Battery transitions deduplicate, recover and rearm; switches establish a b
   assert.equal(transition(recovery.state,{value:10,active:true,timestamp:'2026-10-03T10:15:00Z'},rule).event,true);
   const change={...rule,kind:'switch_change'},baseline=transition(null,{value:false,active:false,timestamp:now.toISOString()},change);assert.equal(baseline.event,false);assert.equal(transition(baseline.state,{value:true,active:false,timestamp:'2026-10-03T10:05:00Z'},change).event,true);
 });
+test('Provider watchdog stays quiet on a blip, fires when a provider has failed for long, and reports which one',()=>{
+  const { failingProviders } = require('../lib/notifications.ts');
+  const down={...rule,kind:'provider_down',threshold:30};
+  const ok={provider:'dessmonitor',status:'connected',last_success_at:'2026-10-03T09:59:00Z',last_error_code:null};
+  const blip={provider:'tuya',status:'degraded',last_success_at:'2026-10-03T09:50:00Z',last_error_code:'28841002'};
+  const long={...blip,last_success_at:'2026-10-03T09:00:00Z'};
+  assert.equal(observe(down,null,[],39,now,[ok,blip]).active,false);
+  assert.equal(failingProviders([ok,long],30,now).length,1);
+  const hit=observe(down,null,[],39,now,[ok,long]);
+  assert.equal(hit.active,true);assert.match(hit.value,/Tuya \(28841002\)/);
+  assert.equal(observe(down,null,[],39,now,[{...long,last_success_at:null}]).active,true);
+  assert.equal(validateRules([down],[])[0].kind,'provider_down');
+});
 test('Alert capabilities and values are validated; stale measurements cannot trigger battery events',()=>{
   assert.equal(observe(rule,snapshot(20),[],39,now).active,true);
   assert.equal(observe(rule,snapshot(20),[],39,new Date('2026-10-03T11:00:00Z')),null);

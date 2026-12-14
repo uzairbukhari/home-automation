@@ -2,7 +2,7 @@ import { appDb } from './db';
 import { env } from '@/lib/env';
 import { cachedDevices } from './tuya-store';
 import { savedSettings } from './settings-store';
-import { transition,validateRules,DEFAULT_RULES,SUSTAIN_MS,COOLDOWN_MS,type AlertRule,type AlertState,type AlertObservation } from './notification-types';
+import { PROVIDER_DOWN_MINUTES,transition,validateRules,DEFAULT_RULES,SUSTAIN_MS,COOLDOWN_MS,type AlertRule,type AlertState,type AlertObservation } from './notification-types';
 import type { DessSnapshot } from './providers/dessmonitor';
 import type { TuyaDashboardDevice } from './providers/tuya';
 import { decodeTuya } from './tuya-format';
@@ -47,9 +47,20 @@ async function observations(now:Date){
   // cachedDevices intentionally marks everything offline for UI. Use recorded status for alerts.
   const catalog=await db.prepare("SELECT id,online,updated_at FROM device_catalog WHERE source='tuya'").all<{id:string;online:number;updated_at:string}>();
   for(const d of devices){const row=catalog.results.find(r=>r.id===d.id);d.online=Boolean(row?.online);d.stale=!row||now.getTime()-Date.parse(row.updated_at+'Z')>15*60000;d.updatedAt=row?.updated_at+'Z'||d.updatedAt;}
-  return {solar,devices};
+  const providers=(await db.prepare('SELECT provider,status,last_success_at,last_error_code FROM connection_state').all<ProviderState>().catch(()=>({results:[] as ProviderState[]}))).results;
+  return {solar,devices,providers};
 }
-export function observe(rule:AlertRule,solar:DessSnapshot|null,devices:TuyaDashboardDevice[],reserve:number,now:Date):AlertObservation|null {
+export type ProviderState={provider:string;status:string;last_success_at:string|null;last_error_code:string|null};
+const PROVIDER_NAMES:Record<string,string>={dessmonitor:'DessMonitor',tuya:'Tuya'};
+/** Providers that are failing now and have not had a good run for [minutes]; a brief blip stays quiet. */
+export function failingProviders(providers:ProviderState[],minutes:number,now:Date){
+  return providers.filter(p=>p.status==='degraded'&&(!p.last_success_at||now.getTime()-Date.parse(p.last_success_at)>minutes*60000));
+}
+export function observe(rule:AlertRule,solar:DessSnapshot|null,devices:TuyaDashboardDevice[],reserve:number,now:Date,providers:ProviderState[]=[]):AlertObservation|null {
+  if(rule.kind==='provider_down'){
+    const failing=failingProviders(providers,Number(rule.threshold??PROVIDER_DOWN_MINUTES),now);
+    return {value:failing.map(p=>`${PROVIDER_NAMES[p.provider]??p.provider}${p.last_error_code?` (${p.last_error_code})`:''}`).join(', ')||'ok',timestamp:now.toISOString(),active:failing.length>0};
+  }
   if(rule.kind==='stale_solar')return {value:solar?.updatedAt??null,timestamp:now.toISOString(),active:!solar||now.getTime()-Date.parse(solar.updatedAt)>(Number(rule.threshold??15)*60000)};
   if(rule.kind==='high_load'){
     const reading=solar?.readings.find(r=>r.metric==='home_power');
@@ -76,7 +87,7 @@ export function observe(rule:AlertRule,solar:DessSnapshot|null,devices:TuyaDashb
 function message(rule:AlertRule,observation:AlertObservation,recovered:boolean,devices:TuyaDashboardDevice[]){
   const name=devices.find(d=>d.id===rule.deviceId)?.name??'Device';
   const title=recovered?'Photon · recovered':'Photon · alert';
-  const body=rule.kind==='high_load'?`Home load ${observation.value} kW${recovered?' · back below the limit':' is above your limit'}`:rule.kind==='low_battery'?`Battery ${observation.value}%${recovered?' · above reserve again':''}`:rule.kind==='stale_solar'?recovered?'Solar readings are updating again.':'Solar readings are overdue.':rule.kind==='device_offline'?`${name} is ${recovered?'online again':'offline'}.`:`${name} · ${rule.code}: ${String(observation.value)}${recovered?' · condition cleared':''}`;
+  const body=rule.kind==='provider_down'?(recovered?'Data connections are working again.':`Can't reach ${observation.value}. Readings may be late.`):rule.kind==='high_load'?`Home load ${observation.value} kW${recovered?' · back below the limit':' is above your limit'}`:rule.kind==='low_battery'?`Battery ${observation.value}%${recovered?' · above reserve again':''}`:rule.kind==='stale_solar'?recovered?'Solar readings are updating again.':'Solar readings are overdue.':rule.kind==='device_offline'?`${name} is ${recovered?'online again':'offline'}.`:`${name} · ${rule.code}: ${String(observation.value)}${recovered?' · condition cleared':''}`;
   return {title,body,url:rule.deviceId?`/devices?device=${encodeURIComponent(rule.deviceId)}`:'/solar'};
 }
 async function seedDefaults(){
@@ -93,10 +104,10 @@ export async function evaluateAlerts(now=new Date()){
   let events=0;
   try {
     await ensureAppAlerts();await seedDefaults();
-    const {solar,devices}=await observations(now),rows=await db.prepare('SELECT user_id,config FROM notification_rules ORDER BY user_id,id LIMIT 101').all<{user_id:string;config:string}>();
+    const {solar,devices,providers}=await observations(now),rows=await db.prepare('SELECT user_id,config FROM notification_rules ORDER BY user_id,id LIMIT 101').all<{user_id:string;config:string}>();
     for(const row of rows.results){
       const rule=JSON.parse(row.config) as AlertRule;if(!rule.enabled)continue;
-      const reserve=(await savedSettings(row.user_id)).threshold,observation=observe(rule,solar,devices,reserve,now);if(!observation)continue;
+      const reserve=(await savedSettings(row.user_id)).threshold,observation=observe(rule,solar,devices,reserve,now,providers);if(!observation)continue;
       const old=await db.prepare('SELECT state FROM notification_state WHERE user_id=? AND rule_id=?').bind(row.user_id,rule.id).first<{state:string}>();
       const previous=old?JSON.parse(old.state) as AlertState:null;
       const first=transition(previous,observation,rule);if(!first)continue;
