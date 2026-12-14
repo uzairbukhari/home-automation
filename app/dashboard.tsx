@@ -23,6 +23,8 @@ import { nextPollDelay, toSnapshot } from '@/lib/energy-flow';
 import { SolarCard, BatteryCard } from '@/components/energy-cards';
 import { EnergyScene } from '@/components/energy-scene/energy-scene';
 import { ModePanel } from '@/components/mode-panel';
+import { LivePill, useLiveStream } from '@/components/live-control';
+import { overlayLive } from '@/lib/live-overlay';
 
 import { useFavorites } from '@/hooks/use-favorites';
 import { energyTabForChart } from '@/lib/energy-tabs';
@@ -229,7 +231,7 @@ export default function Dashboard({ viewerName, page = 'overview' }: { viewerNam
   useEffect(() => foregroundPoll(() => setClock(Date.now()), 60000), []);
   const [settings, setSettings] = useState(() => recall<Settings>('settings') ?? defaults),
     [settingsError, setSettingsError] = useState(''),
-    [live, setLive] = useState<DessSnapshot | null>(
+    [savedLive, setLive] = useState<DessSnapshot | null>(
       () => recall<DessSnapshot>(page === 'overview' ? 'solar-summary' : 'solar-latest') ?? null,
     ),
     [liveError, setLiveError] = useState(''),
@@ -239,7 +241,7 @@ export default function Dashboard({ viewerName, page = 'overview' }: { viewerNam
     [tuyaError, setTuyaError] = useState(''),
     [tuyaLoading, setTuyaLoading] = useState(() => recall('devices') === undefined),
     favorites = useFavorites();
-  const updatedAt = useRef<string | undefined>(live?.updatedAt);
+  const updatedAt = useRef<string | undefined>(savedLive?.updatedAt);
   useEffect(() => {
     if (!needsSolar) return;
     const controller = new AbortController();
@@ -332,6 +334,12 @@ export default function Dashboard({ viewerName, page = 'overview' }: { viewerNam
       });
     return () => controller.abort();
   }, []);
+  // Live view replaces the saved readings for display only; nothing is stored.
+  const { feed: liveFeed, start: startLive, stop: stopLive } = useLiveStream();
+  const live = useMemo(
+    () => (savedLive && liveFeed.on && liveFeed.values ? overlayLive(savedLive, liveFeed.values, liveFeed.at) : savedLive),
+    [savedLive, liveFeed],
+  );
   const readings = new Map((live?.readings ?? []).map((r) => [r.metric, r])),
     value = (metric: string) => readings.get(metric)?.value ?? null,
     solar = value('solar_power'),
@@ -439,6 +447,7 @@ export default function Dashboard({ viewerName, page = 'overview' }: { viewerNam
           )}
           <section className="overview-grid">
             <Card className="hero-card">
+              <LivePill feed={liveFeed} onStart={startLive} onStop={stopLive} />
               <EnergyScene snapshot={snapshot} capacity={settings.capacity} />
             </Card>
             <div className="metrics-grid">
