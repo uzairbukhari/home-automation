@@ -63,6 +63,25 @@ test('Bill guard projects units on the protected tariff and warns before the 100
   assert.equal(observe(down,null,[],39,now,[],null),null);
   assert.equal(validateRules([down],[])[0].kind,'bill_guard');
 });
+test('Tomorrow plan scales sunshine by your array, grades the day, and the alert speaks only on poor evenings',()=>{
+  const { buildPlan, calibrate } = require('../lib/solar-forecast.ts');
+  const days=Array.from({length:14},(_,i)=>`2026-03-${String(i+1).padStart(2,'0')}`);
+  const radiation=[...days.map(date=>({date,mj:20})),{date:'2026-03-15',mj:20},{date:'2026-03-16',mj:6}];
+  const solar=days.map(date=>({date,kwh:16}));
+  const fit=calibrate(radiation.slice(0,14),solar);
+  assert.equal(fit.calibrated,true);assert.ok(Math.abs(fit.kwhPerMj-0.8)<1e-9);
+  const poor=buildPlan(radiation,solar,'2026-03-16');
+  assert.equal(poor.level,'poor');assert.ok(Math.abs(poor.forecastKwh-4.8)<1e-9);assert.match(poor.verdict,/poor/);
+  assert.equal(buildPlan(radiation,solar,'2026-03-15').level,'good');
+  assert.equal(buildPlan(radiation,solar,'2026-04-01'),null);
+  assert.equal(buildPlan(radiation,[],'2026-03-16').calibrated,false);
+  const out={...rule,kind:'solar_outlook'};
+  const evening=new Date('2026-03-15T14:00:00Z'),noon=new Date('2026-03-15T07:00:00Z');// 19:00 and 12:00 in Karachi
+  assert.equal(observe(out,null,[],39,evening,[],null,poor).active,true);
+  assert.equal(observe(out,null,[],39,noon,[],null,poor).active,false);
+  assert.equal(observe(out,null,[],39,evening,[],null,null),null);
+  assert.equal(validateRules([out],[])[0].kind,'solar_outlook');
+});
 test('Alert capabilities and values are validated; stale measurements cannot trigger battery events',()=>{
   assert.equal(observe(rule,snapshot(20),[],39,now).active,true);
   assert.equal(observe(rule,snapshot(20),[],39,new Date('2026-10-03T11:00:00Z')),null);

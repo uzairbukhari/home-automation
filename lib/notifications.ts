@@ -9,6 +9,7 @@ import { decodeTuya } from './tuya-format';
 import { appAlertStatement,ensureAppAlerts } from './app-alerts';
 import { billGuard } from './bill-guard';
 import { protectedVerdict,type ProtectedForecast } from './costs';
+import { tomorrowPlan,type TomorrowPlan } from './solar-forecast';
 
 export function notificationDb(){if(!appDb())throw new Error('Notification storage is unavailable.');return appDb();}
 export function pushConfig(){const e=env as unknown as Record<string,unknown>;return {subject:String(e.VAPID_SUBJECT??''),publicKey:String(e.VAPID_PUBLIC_KEY??''),privateKey:String(e.VAPID_PRIVATE_KEY??'')};}
@@ -58,7 +59,13 @@ const PROVIDER_NAMES:Record<string,string>={dessmonitor:'DessMonitor',tuya:'Tuya
 export function failingProviders(providers:ProviderState[],minutes:number,now:Date){
   return providers.filter(p=>p.status==='degraded'&&(!p.last_success_at||now.getTime()-Date.parse(p.last_success_at)>minutes*60000));
 }
-export function observe(rule:AlertRule,solar:DessSnapshot|null,devices:TuyaDashboardDevice[],reserve:number,now:Date,providers:ProviderState[]=[],guard:ProtectedForecast|null=null):AlertObservation|null {
+export function observe(rule:AlertRule,solar:DessSnapshot|null,devices:TuyaDashboardDevice[],reserve:number,now:Date,providers:ProviderState[]=[],guard:ProtectedForecast|null=null,plan:TomorrowPlan|null=null):AlertObservation|null {
+  if(rule.kind==='solar_outlook'){
+    if(!plan)return null;
+    // Only said in the evening, once a day: outside the window the alert resets so the next poor evening fires again.
+    const hour=Number(new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Karachi',hour:'2-digit',hour12:false}).format(now));
+    return {value:plan.verdict,timestamp:now.toISOString(),active:hour>=17&&hour<22&&plan.level==='poor'};
+  }
   if(rule.kind==='bill_guard'){
     if(!guard||guard.limit===null)return null;
     return {value:protectedVerdict(guard),timestamp:now.toISOString(),active:guard.nearLimit};
@@ -93,7 +100,7 @@ export function observe(rule:AlertRule,solar:DessSnapshot|null,devices:TuyaDashb
 function message(rule:AlertRule,observation:AlertObservation,recovered:boolean,devices:TuyaDashboardDevice[]){
   const name=devices.find(d=>d.id===rule.deviceId)?.name??'Device';
   const title=recovered?'Photon · recovered':'Photon · alert';
-  const body=rule.kind==='bill_guard'?(recovered?'Back under the bill limit.':String(observation.value)):rule.kind==='provider_down'?(recovered?'Data connections are working again.':`Can't reach ${observation.value}. Readings may be late.`):rule.kind==='high_load'?`Home load ${observation.value} kW${recovered?' · back below the limit':' is above your limit'}`:rule.kind==='low_battery'?`Battery ${observation.value}%${recovered?' · above reserve again':''}`:rule.kind==='stale_solar'?recovered?'Solar readings are updating again.':'Solar readings are overdue.':rule.kind==='device_offline'?`${name} is ${recovered?'online again':'offline'}.`:`${name} · ${rule.code}: ${String(observation.value)}${recovered?' · condition cleared':''}`;
+  const body=rule.kind==='solar_outlook'?(recovered?'Solar outlook is better.':String(observation.value)):rule.kind==='bill_guard'?(recovered?'Back under the bill limit.':String(observation.value)):rule.kind==='provider_down'?(recovered?'Data connections are working again.':`Can't reach ${observation.value}. Readings may be late.`):rule.kind==='high_load'?`Home load ${observation.value} kW${recovered?' · back below the limit':' is above your limit'}`:rule.kind==='low_battery'?`Battery ${observation.value}%${recovered?' · above reserve again':''}`:rule.kind==='stale_solar'?recovered?'Solar readings are updating again.':'Solar readings are overdue.':rule.kind==='device_offline'?`${name} is ${recovered?'online again':'offline'}.`:`${name} · ${rule.code}: ${String(observation.value)}${recovered?' · condition cleared':''}`;
   return {title,body,url:rule.deviceId?`/devices?device=${encodeURIComponent(rule.deviceId)}`:'/solar'};
 }
 async function seedDefaults(){
@@ -113,7 +120,7 @@ export async function evaluateAlerts(now=new Date()){
     const {solar,devices,providers}=await observations(now),rows=await db.prepare('SELECT user_id,config FROM notification_rules ORDER BY user_id,id LIMIT 101').all<{user_id:string;config:string}>();
     for(const row of rows.results){
       const rule=JSON.parse(row.config) as AlertRule;if(!rule.enabled)continue;
-      const reserve=(await savedSettings(row.user_id)).threshold,guard=rule.kind==='bill_guard'?await billGuard(row.user_id).catch(()=>null):null,observation=observe(rule,solar,devices,reserve,now,providers,guard);if(!observation)continue;
+      const reserve=(await savedSettings(row.user_id)).threshold,guard=rule.kind==='bill_guard'?await billGuard(row.user_id).catch(()=>null):null,plan=rule.kind==='solar_outlook'?await tomorrowPlan().catch(()=>null):null,observation=observe(rule,solar,devices,reserve,now,providers,guard,plan);if(!observation)continue;
       const old=await db.prepare('SELECT state FROM notification_state WHERE user_id=? AND rule_id=?').bind(row.user_id,rule.id).first<{state:string}>();
       const previous=old?JSON.parse(old.state) as AlertState:null;
       const first=transition(previous,observation,rule);if(!first)continue;

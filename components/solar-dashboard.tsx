@@ -37,6 +37,7 @@ import { solarBucketVerdict, todayVerdict } from '@/lib/energy-insights';
 import { PeriodBar } from './energy/period-bar';
 import { SourceMix } from './energy/source-mix';
 import { BatteryTonight } from './energy/battery-tonight';
+import { TomorrowPlanCard } from './energy/tomorrow-plan';
 import { withGaps, useHistory, stampLabel } from './energy/history';
 import { RangePicker } from './energy/range-picker';
 import { HeadlineNumbers } from './energy/headline-numbers';
@@ -1002,6 +1003,7 @@ export function SolarDashboard({
               <HeadlineNumbers today={live?.today} />
             </section>
             <BatteryTonight live={live} capacity={settings.capacity} reserve={settings.threshold} />
+            <TomorrowPlanCard />
             <SolarStats />
             <SourceMix live={live} />
             <PowerHistory live={live} pin={pin} />
