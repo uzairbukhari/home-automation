@@ -412,8 +412,11 @@ test('grid rollup is stored from raw fields and served by the owner-only route',
   const { saveSnapshot } = require('../lib/solar-store.ts'),
     { gridRollupStep, gridDays } = require('../lib/grid-stats.ts'),
     { localDate, shiftDate } = require('../lib/measurements.ts');
-  const day = shiftDate(localDate(), -3),
-    at = (hh, mm) =>
+  // Avoid a date the owner's hand-entered cuts (lib/grid-manual-cuts.ts) cover, or the stored day would carry an extra outage.
+  const { MANUAL_CUTS } = require('../lib/grid-manual-cuts.ts');
+  let day = shiftDate(localDate(), -3);
+  while (MANUAL_CUTS.some((cut) => cut.date === day)) day = shiftDate(day, -1);
+  const at = (hh, mm) =>
       new Date(`${day}T${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}:00+05:00`).toISOString(),
     field = (voltage) => ({
       'grid voltage': { value: String(voltage), unit: 'V' },
