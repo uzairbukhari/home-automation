@@ -278,6 +278,12 @@ fun ScenarioEditor(initial: Scenario, isNew: Boolean, devices: List<Device>, bus
                     Stepper("From", clockText(w.from), { setWhen(w.copy(from = hhmm(minutesOf(w.from) - 30))) }, { setWhen(w.copy(from = hhmm(minutesOf(w.from) + 30))) })
                     Stepper("Until", clockText(w.to), { setWhen(w.copy(to = hhmm(minutesOf(w.to) - 30))) }, { setWhen(w.copy(to = hhmm(minutesOf(w.to) + 30))) })
                 }
+                "surplus" -> {
+                    Stepper("Spare solar above", kwText(w.surplusW), { setWhen(w.copy(surplusW = clamp((w.surplusW ?: 1500) - 100, 300, 5000))) }, { setWhen(w.copy(surplusW = clamp((w.surplusW ?: 1500) + 100, 300, 5000))) })
+                    Stepper("Battery over", "${w.socAbove}%", { setWhen(w.copy(socAbove = clamp((w.socAbove ?: 90) - 5, 20, 100))) }, { setWhen(w.copy(socAbove = clamp((w.socAbove ?: 90) + 5, 20, 100))) })
+                    Stepper("From", clockText(w.from), { setWhen(w.copy(from = hhmm(minutesOf(w.from) - 30))) }, { setWhen(w.copy(from = hhmm(minutesOf(w.from) + 30))) })
+                    Stepper("Until", clockText(w.to), { setWhen(w.copy(to = hhmm(minutesOf(w.to) - 30))) }, { setWhen(w.copy(to = hhmm(minutesOf(w.to) + 30))) })
+                }
                 "grid_fail" -> Text("Detected from the inverter's grid voltage. No settings needed.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 else -> Text("After saving, use the Away switch on the list when you leave.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }

@@ -22,6 +22,8 @@ data class ScenarioWhen(
     val socBelow: Int? = null,
     val from: String? = null,
     val to: String? = null,
+    val surplusW: Int? = null,
+    val socAbove: Int? = null,
 )
 
 @Serializable
@@ -106,7 +108,7 @@ data class ThenTile(val kind: String, val label: String)
 
 val WHEN_TILES = listOf(
     WhenTile("heavy_load", "Big load, no sun"), WhenTile("battery_low", "Battery low"), WhenTile("grid_fail", "Grid fails"),
-    WhenTile("time", "Time of day"), WhenTile("cloudy", "Cloudy day"), WhenTile("away", "I leave home"),
+    WhenTile("time", "Time of day"), WhenTile("cloudy", "Cloudy day"), WhenTile("surplus", "Spare solar"), WhenTile("away", "I leave home"),
 )
 val DO_TILES = listOf(
     DoTile("grid", "grid", "Run on grid"), DoTile("battery", "battery", "Battery first"), DoTile("plugs_off", "plugs_off", "Plugs off"),
@@ -119,6 +121,7 @@ fun defaultWhen(kind: String): ScenarioWhen = when (kind) {
     "battery_low" -> ScenarioWhen(kind, soc = 40, resumeSoc = 60)
     "time" -> ScenarioWhen(kind, start = "01:00", end = "05:00", days = listOf(0, 1, 2, 3, 4, 5, 6))
     "cloudy" -> ScenarioWhen(kind, solarBelowW = 500, socBelow = 50, from = "11:00", to = "15:00")
+    "surplus" -> ScenarioWhen(kind, surplusW = 1500, socAbove = 90, from = "10:00", to = "16:00")
     else -> ScenarioWhen(kind)
 }
 fun defaultThen(kind: String): ScenarioThen = when (kind) {
@@ -143,6 +146,7 @@ fun whenText(w: ScenarioWhen): String = when (w.kind) {
     "grid_fail" -> "the grid goes down"
     "time" -> "it is ${clock(w.start)} to ${clock(w.end)}" + (if ((w.days?.size ?: 7) == 7) " every day" else " on " + (w.days ?: emptyList()).sorted().joinToString(", ") { DAY_NAMES[it] })
     "cloudy" -> "solar is under ${kw(w.solarBelowW)} between ${clock(w.from)} and ${clock(w.to)} and the battery is under ${w.socBelow}%"
+    "surplus" -> "solar is ${kw(w.surplusW)} above the home's use and the battery is over ${w.socAbove}% between ${clock(w.from)} and ${clock(w.to)}"
     else -> "Away mode is on"
 }
 
@@ -169,7 +173,7 @@ fun scenarioSentence(s: Scenario, plugNames: List<String>): String =
 
 fun suggestScenarioName(s: Scenario): String = when (s.whenRule.kind) {
     "heavy_load" -> "Heavy-load guard"; "battery_low" -> "Backup reserve"; "grid_fail" -> "Outage plan"
-    "time" -> "Scheduled"; "cloudy" -> "Cloudy-day charging"; else -> "Away mode"
+    "time" -> "Scheduled"; "cloudy" -> "Cloudy-day charging"; "surplus" -> "Run-it-now"; else -> "Away mode"
 }
 
 fun scenarioStatusLabel(status: String): String = when (status) {

@@ -19,6 +19,7 @@ export type When =
   | { kind: 'grid_fail' }
   | { kind: 'time'; start: string; end: string; days: number[] }
   | { kind: 'cloudy'; solarBelowW: number; socBelow: number; from: string; to: string }
+  | { kind: 'surplus'; surplusW: number; socAbove: number; from: string; to: string }
   | { kind: 'away' };
 export type Do = { kind: 'grid' | 'battery' | 'plugs_off' | 'plugs_on' | 'notify'; plugs?: Plug[] };
 export type Then = { kind: 'clear'; holdMinutes: number } | { kind: 'after'; minutes: number } | { kind: 'leave' };
@@ -41,6 +42,7 @@ export function validateScenario(input: unknown, devices: TuyaDashboardDevice[])
     case 'grid_fail': when = { kind: 'grid_fail' }; break;
     case 'time': if (!hhmm.test(w.start) || !hhmm.test(w.end) || w.start === w.end || !Array.isArray(w.days) || !w.days.length || w.days.some(x => !int(x, 0, 6))) return bad('Choose a time window and weekdays.'); when = { kind: w.kind, start: w.start, end: w.end, days: [...new Set(w.days)] }; break;
     case 'cloudy': if (!int(w.solarBelowW, 0, 5000) || !int(w.socBelow, 5, 100) || !hhmm.test(w.from) || !hhmm.test(w.to) || w.from === w.to) return bad('Choose a solar level, battery level and time window.'); when = { kind: w.kind, solarBelowW: w.solarBelowW, socBelow: w.socBelow, from: w.from, to: w.to }; break;
+    case 'surplus': if (!int(w.surplusW, 300, 5000) || !int(w.socAbove, 20, 100) || !hhmm.test(w.from) || !hhmm.test(w.to) || w.from === w.to) return bad('Choose spare solar of 300–5000 W, a battery level and a time window.'); when = { kind: w.kind, surplusW: w.surplusW, socAbove: w.socAbove, from: w.from, to: w.to }; break;
     case 'away': when = { kind: 'away' }; break;
     default: return bad('Choose when it should happen.');
   }
@@ -95,7 +97,7 @@ function statusOf(s: Scenario, st: ScenarioState, paused: boolean): 'off' | 'pau
   if (!s.enabled) return 'off';
   if (paused && ['grid', 'battery'].includes(s.do.kind)) return 'paused';
   if (st.active) return 'acting';
-  return s.when.kind === 'time' || s.when.kind === 'cloudy' ? 'sleeping' : 'watching';
+  return s.when.kind === 'time' || s.when.kind === 'cloudy' || s.when.kind === 'surplus' ? 'sleeping' : 'watching';
 }
 
 export async function saveScenario(userId: string, scenario: Scenario) {
@@ -141,8 +143,14 @@ export function whenMatches(w: When, r: Readings, active: boolean, away: boolean
     case 'grid_fail': if (r.gridV === null) return null; return r.gridV < 120;
     case 'time': { const day = new Date(localDate(now) + 'T12:00:00Z').getUTCDay(); return inWindow(w.start, w.end) && w.days.includes(day); }
     case 'cloudy': if (r.solarW === null || r.soc === null) return null; return inWindow(w.from, w.to) && r.solarW < w.solarBelowW && r.soc < w.socBelow;
+    // Spare solar: more is coming in than the home uses and the battery is already well charged. Once on, it holds until the surplus halves or the battery drops 5 points, so a passing cloud does not flip it.
+    case 'surplus': { if (r.solarW === null || r.homeW === null || r.soc === null) return null; const spare = r.solarW - r.homeW; return inWindow(w.from, w.to) && (active ? spare >= w.surplusW * 0.5 && r.soc >= w.socAbove - 5 : spare >= w.surplusW && r.soc >= w.socAbove); }
     case 'away': return away;
   }
+}
+export function surplusNote(w: When, r: Readings): string | undefined {
+  if (w.kind !== 'surplus' || r.solarW === null || r.homeW === null || r.soc === null) return undefined;
+  return `${Math.round((r.solarW - r.homeW) / 100) / 10} kW of spare solar and the battery is at ${Math.round(r.soc)}%. Good time to run the geyser, washing machine or pump`;
 }
 /** Decides whether an active scenario should undo itself now. Returns the new clearSince. */
 export function releaseDecision(s: Scenario, st: ScenarioState, stillMatches: boolean | null, now: Date): { release: boolean; clearSince: string | null } {
@@ -168,13 +176,13 @@ async function plugs(list: Plug[], on: boolean, devices: TuyaDashboardDevice[]) 
   }
   return { done, skipped };
 }
-async function activate(item: Item, now: Date, rt: { gridBy: string | null }, provider?: ControlProvider) {
+async function activate(item: Item, now: Date, rt: { gridBy: string | null }, provider?: ControlProvider, detail?: string) {
   const { scenario: s, state: st } = item; let note = 'Started';
   st.prevMode = (await lastKnownMode()).mode;
   if (s.do.kind === 'grid') { const r = await startGridMode(item.userId, null, provider); if (r.status === 'failed') { st.reason = 'Could not switch to grid: ' + (r.detail ?? 'the inverter did not confirm'); await logEvent(item, 'failed', st.reason, now); return false; } if (r.status !== 'extended') rt.gridBy = s.id; note = 'Switched to Grid first'; }
   else if (s.do.kind === 'battery') { if ((await gridModeStatus()).active) await stopGridMode(provider, 'user'); else if (st.prevMode !== 'battery') { const r = await setSourceMode('battery', 'scenario', provider); if (r.status === 'failed') { st.reason = 'Could not switch to battery: ' + (r.detail ?? 'the inverter did not confirm'); await logEvent(item, 'failed', st.reason, now); return false; } } note = 'Switched to Battery first'; }
   else if (s.do.kind === 'plugs_off' || s.do.kind === 'plugs_on') { const r = await plugs(s.do.plugs ?? [], s.do.kind === 'plugs_on', await cachedDevices(true)); if (!r.done && r.skipped.length) { st.reason = 'Could not switch: ' + r.skipped.join(', '); await logEvent(item, 'failed', st.reason, now); return false; } note = `${s.do.kind === 'plugs_on' ? 'Turned on' : 'Turned off'} ${r.done} plug${r.done === 1 ? '' : 's'}` + (r.skipped.length ? `. Skipped ${r.skipped.join(', ')}` : ''); }
-  else note = 'Triggered';
+  else note = detail ?? 'Triggered';
   st.active = true; st.since = now.toISOString(); st.clearSince = null; st.reason = note; st.lastChange = now.toISOString();
   await logEvent(item, 'started', note, now);
   if (s.notify) await notify(item.userId, `${s.name}: started`, note + '.');
@@ -232,7 +240,7 @@ export async function processScenarios(now = new Date(), provider?: ControlProvi
     if (!match) continue;
     // Only one source scenario at a time asks for grid; a manual grid mode started by the owner is left alone.
     if (s.do.kind === 'grid' && (await gridModeStatus()).active && !rt.gridBy && !items.some(o => o.state.active && o.scenario.do.kind === 'grid')) { st.reason = 'Grid mode already on'; await saveState(s.id, st); continue; }
-    if (await activate(item, now, rt, provider)) acted++;
+    if (await activate(item, now, rt, provider, surplusNote(s.when, readings))) acted++;
     await saveState(s.id, st);
   }
   if (rt.gridBy !== rtRow.grid_by) await saveRuntime(rtRow.manual, rt.gridBy);
