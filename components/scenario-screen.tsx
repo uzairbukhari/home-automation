@@ -30,6 +30,11 @@ function Fields({ when, onChange }: { when: When; onChange: (w: When) => void })
       <label>Battery below (%)<input type="number" min="5" max="100" value={when.socBelow} onChange={e => onChange({ ...when, socBelow: num(e.target.value, 50) })} /></label>
       <label>From<input type="time" value={when.from} onChange={e => onChange({ ...when, from: e.target.value })} /></label>
       <label>Until<input type="time" value={when.to} onChange={e => onChange({ ...when, to: e.target.value })} /></label></div>;
+    case 'surplus': return <div className="sc-fields">
+      <label>Spare solar above (kW)<input type="number" min="0.3" max="5" step="0.1" value={when.surplusW / 1000} onChange={e => onChange({ ...when, surplusW: Math.round(num(e.target.value, 1.5) * 1000) })} /></label>
+      <label>Battery over (%)<input type="number" min="20" max="100" value={when.socAbove} onChange={e => onChange({ ...when, socAbove: num(e.target.value, 90) })} /></label>
+      <label>From<input type="time" value={when.from} onChange={e => onChange({ ...when, from: e.target.value })} /></label>
+      <label>Until<input type="time" value={when.to} onChange={e => onChange({ ...when, to: e.target.value })} /></label></div>;
     case 'grid_fail': return <p className="mode-muted">Detected from the inverter&apos;s grid voltage. No settings needed.</p>;
     case 'away': return <p className="mode-muted">After saving, use the Away switch on the list to turn it on when you leave.</p>;
   }

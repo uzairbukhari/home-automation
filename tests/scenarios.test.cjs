@@ -15,6 +15,20 @@ test('heavy load starts only with weak solar, and holds until the load drops',()
  assert.equal(sc.whenMatches(heavy,r({homeW:900}),true,false,t(16)),false);
  assert.equal(sc.whenMatches(heavy,r({homeW:null}),false,false,t(16)),null);
 });
+test('spare solar needs surplus, a charged battery and the window, and holds through a passing cloud',()=>{
+ const spare={kind:'surplus',surplusW:1500,socAbove:90,from:'10:00',to:'16:00'};
+ assert.equal(sc.whenMatches(spare,r({solarW:3200,homeW:1500,soc:95}),false,false,t(12)),true);
+ assert.equal(sc.whenMatches(spare,r({solarW:3200,homeW:1500,soc:80}),false,false,t(12)),false);
+ assert.equal(sc.whenMatches(spare,r({solarW:2000,homeW:1500,soc:95}),false,false,t(12)),false);
+ assert.equal(sc.whenMatches(spare,r({solarW:3200,homeW:1500,soc:95}),false,false,t(18)),false);
+ assert.equal(sc.whenMatches(spare,r({solarW:2400,homeW:1500,soc:95}),true,false,t(12)),true);  // spare 900 >= half of 1500
+ assert.equal(sc.whenMatches(spare,r({solarW:2000,homeW:1500,soc:95}),true,false,t(12)),false);
+ assert.equal(sc.whenMatches(spare,r({solarW:null,homeW:1500,soc:95}),false,false,t(12)),null);
+ assert.match(sc.surplusNote(spare,r({solarW:3200,homeW:1500,soc:95})),/1\.7 kW of spare solar.*95%/);
+ assert.equal(sc.surplusNote({kind:'away'},r({solarW:3200,homeW:1500,soc:95})),undefined);
+ assert.equal(sc.validateScenario({id:'a',name:'Run it now',enabled:true,when:spare,do:{kind:'notify'},then:{kind:'leave'},notify:true},[]).when.kind,'surplus');
+ assert.throws(()=>sc.validateScenario({id:'a',name:'x',enabled:true,when:{...spare,surplusW:10},do:{kind:'notify'},then:{kind:'leave'},notify:true},[]));
+});
 test('battery low uses a resume level, grid fail uses voltage, time and cloudy use the window',()=>{
  const low={kind:'battery_low',soc:40,resumeSoc:60};
  assert.equal(sc.whenMatches(low,r({soc:40}),false,false,t(12)),true);
