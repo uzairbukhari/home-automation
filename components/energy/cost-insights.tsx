@@ -9,8 +9,8 @@ import {
   ARRAY_KW,
   SITE,
   baseload,
-  billForecast,
-  billVerdict,
+  protectedForecast,
+  protectedVerdict,
   yieldSeries,
   yieldVerdict,
   type YieldPoint,
@@ -23,24 +23,24 @@ const dateLabel = (date: string) =>
 
 /** Where this cycle's grid units are heading, and how close that is to the next, dearer slab. */
 export function BillOutlook({ gridKwh, from }: { gridKwh: number | null | undefined; from?: string }) {
-  const forecast = billForecast(gridKwh ?? null, from ?? '', localDate());
+  const forecast = protectedForecast(gridKwh ?? null, from ?? '', localDate());
   if (!forecast) return null;
   const items: Array<[string, string]> = [
     ['Units so far', forecast.usedKwh.toFixed(0)],
     ['Projected for the cycle', forecast.projectedKwh.toFixed(0)],
-    ['Slab rate', `Rs ${forecast.rate.toFixed(2)}/unit`],
-    ['Energy charge, projected', rs(forecast.energyCost)],
+    ['Bill so far', rs(forecast.billSoFar)],
+    ['Projected bill', rs(forecast.projectedBill)],
   ];
   return (
     <ChartCard
       eyebrow="Bill outlook"
       title="This cycle’s units and slab"
-      verdict={billVerdict(forecast)}
-      footnote={`Day ${forecast.elapsedDays} of ${forecast.cycleDays}. Projection uses the pace so far and IESCO unprotected slabs; taxes, fixed fees and adjustments are not included.`}
+      verdict={protectedVerdict(forecast)}
+      footnote={`Day ${forecast.elapsedDays} of ${forecast.cycleDays}. Projection uses the pace so far and your protected tariff (fixed charge, tax and fuel adjustment included, as on your bill).`}
     >
       <div className="headline-numbers">
         {items.map(([label, value]) => (
-          <div key={label} data-tone={forecast.crossesNext && label === 'Slab rate' ? 'grid' : 'saving'}>
+          <div key={label} data-tone={forecast.nearLimit && label === 'Projected bill' ? 'grid' : 'saving'}>
             <span>{label}</span>
             <strong>{value}</strong>
           </div>

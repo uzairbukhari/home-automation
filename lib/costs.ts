@@ -1,4 +1,4 @@
-import { iescoTariff, estimatedRate } from './tariff';
+import { iescoTariff, estimatedRate, protectedBill, protectedTariff } from './tariff';
 import { shiftDate } from './measurements';
 
 /** Rated size of the solar array in kW (the owner's answer, 2026-10-13). */
@@ -57,6 +57,59 @@ export function billForecast(gridKwh: number | null, from: string, today: string
     // The slab is chosen by total units, so crossing a limit raises the rate on every unit, not just the extra ones.
     crossesNext: slabMax !== null && slabMax - projectedKwh < 15,
   };
+}
+
+export type ProtectedForecast = {
+  elapsedDays: number;
+  cycleDays: number;
+  usedKwh: number;
+  projectedKwh: number;
+  billSoFar: number;
+  projectedBill: number;
+  /** The next protected-slab limit the cycle has not passed yet (100 or 200), or null once past the protected range. */
+  limit: number | null;
+  unitsLeft: number | null;
+  /** Units a day that keep the rest of the cycle under the limit. */
+  perDayLeft: number | null;
+  /** True when the pace so far would end the cycle above the limit. */
+  willCross: boolean;
+  /** True when the pace ends within 5 percent under the limit, close enough to deserve a warning. */
+  nearLimit: boolean;
+};
+
+/** Where this cycle's grid units are heading on the owner's protected tariff, and how close the next step is. */
+export function protectedForecast(gridKwh: number | null, from: string, today: string): ProtectedForecast | null {
+  if (gridKwh === null || !from) return null;
+  const cycleDays = dayCount(from, cycleEnd(from)),
+    elapsedDays = Math.min(cycleDays, Math.max(1, dayCount(from, today)));
+  if (cycleDays < 1) return null;
+  const used = Math.max(0, gridKwh),
+    projectedKwh = (used / elapsedDays) * cycleDays,
+    step = protectedTariff.slabs.find((s) => Number.isFinite(s.max) && used < s.max),
+    limit = step ? step.max : null,
+    daysLeft = Math.max(1, cycleDays - elapsedDays);
+  return {
+    elapsedDays,
+    cycleDays,
+    usedKwh: used,
+    projectedKwh,
+    billSoFar: protectedBill(used),
+    projectedBill: protectedBill(projectedKwh),
+    limit,
+    unitsLeft: limit === null ? null : Math.max(0, limit - used),
+    perDayLeft: limit === null ? null : Math.max(0, (limit - used) / daysLeft),
+    willCross: limit !== null && projectedKwh > limit,
+    nearLimit: limit !== null && projectedKwh > limit * 0.95,
+  };
+}
+
+export function protectedVerdict(f: ProtectedForecast | null) {
+  if (!f) return null;
+  const pace = `${Math.round(f.usedKwh)} units used so far; about ${Math.round(f.projectedKwh)} by the end of the cycle, a bill near Rs ${Math.round(f.projectedBill).toLocaleString('en-PK')}.`;
+  if (f.limit === null) return `${pace} That is above the ${protectedTariff.slabs[protectedTariff.slabs.length - 2].max}-unit protected range.`;
+  if (f.nearLimit)
+    return `${pace} ${f.willCross ? 'Over' : 'Right at'} the ${f.limit}-unit step: about ${f.perDayLeft!.toFixed(1)} units a day for the rest of the cycle keeps you under it.`;
+  return `${pace} That is ${Math.round(f.limit - f.projectedKwh)} units under the ${f.limit}-unit step.`;
 }
 
 export function billVerdict(f: BillForecast | null) {

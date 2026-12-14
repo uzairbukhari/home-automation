@@ -42,6 +42,27 @@ test('Provider watchdog stays quiet on a blip, fires when a provider has failed 
   assert.equal(observe(down,null,[],39,now,[{...long,last_success_at:null}]).active,true);
   assert.equal(validateRules([down],[])[0].kind,'provider_down');
 });
+test('Bill guard projects units on the protected tariff and warns before the 100 and 200 unit steps',()=>{
+  const { protectedForecast, protectedVerdict } = require('../lib/costs.ts');
+  // Day 10 of a 31-day cycle starting on the 1st.
+  const calm=protectedForecast(20,'2026-03-01','2026-03-10');
+  assert.equal(calm.limit,100);assert.equal(calm.nearLimit,false);assert.equal(Math.round(calm.projectedKwh),62);
+  const close=protectedForecast(32,'2026-03-01','2026-03-10');
+  assert.equal(close.willCross,false);assert.equal(close.nearLimit,true);
+  const near=protectedForecast(40,'2026-03-01','2026-03-10');
+  assert.equal(near.willCross,true);assert.equal(near.nearLimit,true);
+  assert.ok(Math.abs(near.perDayLeft-(100-40)/21)<1e-9);
+  assert.match(protectedVerdict(near),/100-unit step/);
+  const passed=protectedForecast(120,'2026-03-01','2026-03-10');
+  assert.equal(passed.limit,200);
+  assert.equal(protectedForecast(250,'2026-03-01','2026-03-10').limit,null);
+  assert.equal(protectedForecast(null,'2026-03-01','2026-03-10'),null);
+  const down={...rule,kind:'bill_guard'};
+  assert.equal(observe(down,null,[],39,now,[],near).active,true);
+  assert.equal(observe(down,null,[],39,now,[],calm).active,false);
+  assert.equal(observe(down,null,[],39,now,[],null),null);
+  assert.equal(validateRules([down],[])[0].kind,'bill_guard');
+});
 test('Alert capabilities and values are validated; stale measurements cannot trigger battery events',()=>{
   assert.equal(observe(rule,snapshot(20),[],39,now).active,true);
   assert.equal(observe(rule,snapshot(20),[],39,new Date('2026-10-03T11:00:00Z')),null);
