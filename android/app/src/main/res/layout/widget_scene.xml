@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_background"
+    android:orientation="vertical">
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <ViewFlipper
+            android:id="@+id/s_flipper"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:autoStart="true"
+            android:flipInterval="700" />
+
+        <TextView
+            android:id="@+id/s_status"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|start"
+            android:layout_margin="8dp"
+            android:background="@drawable/widget_pill"
+            android:paddingHorizontal="8dp"
+            android:paddingVertical="3dp"
+            android:textColor="#9FB0C8"
+            android:textSize="11sp" />
+    </FrameLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:paddingBottom="6dp"
+        android:paddingHorizontal="8dp"
+        android:paddingTop="4dp">
+
+        <LinearLayout style="@style/WidgetCell">
+            <TextView android:id="@+id/s_solar" style="@style/WidgetValue" android:textColor="#F8D35A" android:textSize="15sp" />
+            <TextView style="@style/WidgetLabel" android:text="Solar kW" android:textSize="10sp" />
+        </LinearLayout>
+
+        <LinearLayout style="@style/WidgetCell">
+            <TextView android:id="@+id/s_home" style="@style/WidgetValue" android:textColor="#58E1F7" android:textSize="15sp" />
+            <TextView style="@style/WidgetLabel" android:text="Home kW" android:textSize="10sp" />
+        </LinearLayout>
+
+        <LinearLayout style="@style/WidgetCell">
+            <TextView android:id="@+id/s_grid" style="@style/WidgetValue" android:textColor="#C084FC" android:textSize="15sp" />
+            <TextView style="@style/WidgetLabel" android:text="Grid kW" android:textSize="10sp" />
+        </LinearLayout>
+
+        <LinearLayout style="@style/WidgetCell">
+            <TextView android:id="@+id/s_soc" style="@style/WidgetValue" android:textColor="#4ADE80" android:textSize="15sp" />
+            <TextView style="@style/WidgetLabel" android:text="Battery" android:textSize="10sp" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

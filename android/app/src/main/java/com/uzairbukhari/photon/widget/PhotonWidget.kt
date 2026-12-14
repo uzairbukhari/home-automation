@@ -47,11 +47,13 @@ object WidgetUpdater {
         val manager = AppWidgetManager.getInstance(context)
         ExtraWidgets.update(context, graph)
         val ids = manager.getAppWidgetIds(ComponentName(context, PhotonWidget::class.java))
-        if (ids.isEmpty()) return
+        val sceneIds = SceneWidget.ids(context)
+        if (ids.isEmpty() && sceneIds.isEmpty()) return
         val result = try {
             val got = graph.repository.read("/api/solar/latest?summary=1")
             val latest = AppJson.decodeFromString<SolarLatest>(got.body)
             val label = freshnessLabel(parseInstant(latest.updatedAt))
+            SceneWidget.save(context, latest, got.fromCache)
             latest to (if (got.fromCache) "Offline · $label" else label)
         } catch (_: IOException) {
             null to "Can't reach the server"
@@ -59,5 +61,7 @@ object WidgetUpdater {
             null to "No readings yet"
         }
         ids.forEach { manager.updateAppWidget(it, views(context, result.first, result.second)) }
+        // Same reading, no extra request: the scene widget redraws from the copy saved above.
+        if (sceneIds.isNotEmpty()) SceneWidget.draw(context, manager, sceneIds)
     }
 }

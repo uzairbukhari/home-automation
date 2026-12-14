@@ -115,7 +115,7 @@ private fun renderSprite(color: Color, density: Density): ImageBitmap {
     return bitmap
 }
 
-private class Sprites(density: Density) {
+internal class Sprites(density: Density) {
     val solar = renderSprite(Hues.Solar, density)
     val grid = renderSprite(Hues.Grid, density)
     val charging = renderSprite(Hues.Charging, density)
@@ -310,9 +310,14 @@ private fun nodeColor(node: FlowNode, mix: Float): Color = when (node) {
     FlowNode.Battery -> lerp(Hues.Charging, Hues.Discharging, mix)
 }
 
-private fun DrawScope.drawScene(
+/**
+ * Draws one frame. [frames] > 0 is the home-screen widget mode: particles sit at even spacing and
+ * [frame] (0 until frames) shifts them so the frames loop without a visible jump.
+ */
+internal fun DrawScope.drawScene(
     iso: Iso, pal: ScenePalette, art: ImageBitmap, conduits: List<Conduit>, sprites: Sprites,
     watts: FloatArray, phases: FloatArray, batteryMix: Float, clock: Float, soc: Float, calm: Boolean, selected: String?,
+    frames: Int = 0, frame: Int = 0,
 ) {
     val d = density
     val daylight = smooth(0f, 2500f, max(0f, watts[0]))
@@ -420,10 +425,17 @@ private fun DrawScope.drawScene(
         val count = particleCount(w, conduit.length / d, MAX_PARTICLES)
         val radius = particleRadiusDp(w) * d
         val spriteSize = (radius * 6f).roundToInt().coerceAtLeast(2)
-        for (k in 0 until MAX_PARTICLES) {
-            val visible = (count - ParticleOrder[k]).coerceIn(0f, 1f) * active
+        val even = frames > 0
+        val evenCount = if (even) count.roundToInt().coerceIn(1, MAX_PARTICLES) else 0
+        for (k in 0 until (if (even) evenCount else MAX_PARTICLES)) {
+            val visible = if (even) active else (count - ParticleOrder[k]).coerceIn(0f, 1f) * active
             if (visible < 0.01f) continue
-            val f = (phases[i] + k / MAX_PARTICLES.toFloat()) % 1f
+            val f = if (even) {
+                val dir = if (watts[i] < 0f) -1f else 1f
+                (dir * frame / (frames * evenCount.toFloat()) + k / evenCount.toFloat() + 1f) % 1f
+            } else {
+                (phases[i] + k / MAX_PARTICLES.toFloat()) % 1f
+            }
             val edge = smooth(0f, 0.06f, f) * smooth(1f, 0.94f, f)
             val at = conduit.at(f)
             val topLeft = IntOffset((at.x - spriteSize / 2f).roundToInt(), (at.y - spriteSize / 2f).roundToInt())
