@@ -185,7 +185,8 @@ private fun AlertsPage(state: SettingsState, model: SettingsViewModel, onMessage
             AlertRule("battery", "low_battery", true, false, threshold = JsonPrimitive(20)),
             AlertRule("high-load", "high_load", true, false, threshold = JsonPrimitive(2.5)),
             AlertRule("rule-ran", "rule_ran", true, false),
-            AlertRule("solar-stale", "stale_solar", false, true, threshold = JsonPrimitive(15)),
+            AlertRule("solar-stale", "stale_solar", false, true, threshold = JsonPrimitive(20)),
+            AlertRule("provider-down", "provider_down", false, true, threshold = JsonPrimitive(30)),
         ).filter { d -> have.none { it.id == d.id } }
     }
     var rules by remember(base) { mutableStateOf(base) }
@@ -200,12 +201,13 @@ private fun AlertsPage(state: SettingsState, model: SettingsViewModel, onMessage
                     "high_load" -> "Home load is high"
                     "rule_ran" -> "An automation changes a device"
                     "stale_solar" -> "Solar readings stop updating"
+                    "provider_down" -> "DessMonitor or Tuya stops connecting"
                     "device_offline" -> "${device(rule.deviceId)} goes offline"
                     "switch_change" -> "${device(rule.deviceId)} switches on or off"
                     else -> "${device(rule.deviceId)} · ${com.uzairbukhari.photon.data.friendlyLabel(rule.code.orEmpty())}"
                 }
                 SwitchRow(title, null, rule.enabled) { on -> rules = rules.map { if (it.id == rule.id) it.copy(enabled = on) else it } }
-                if (rule.kind == "low_battery" || rule.kind == "stale_solar" || rule.kind == "high_load") {
+                if (rule.kind == "low_battery" || rule.kind == "stale_solar" || rule.kind == "provider_down" || rule.kind == "high_load") {
                     val value = (rule.threshold as? JsonPrimitive)?.content?.toDoubleOrNull()
                     NumberField(
                         when (rule.kind) {
@@ -218,7 +220,7 @@ private fun AlertsPage(state: SettingsState, model: SettingsViewModel, onMessage
                         Modifier.fillMaxWidth(),
                     )
                 }
-                if (rule.kind !in listOf("low_battery", "stale_solar", "high_load", "rule_ran")) {
+                if (rule.kind !in listOf("low_battery", "stale_solar", "provider_down", "high_load", "rule_ran")) {
                     TextButton(onClick = { rules = rules.filter { it.id != rule.id } }) { Text("Remove", color = MaterialTheme.colorScheme.error) }
                 }
             }
