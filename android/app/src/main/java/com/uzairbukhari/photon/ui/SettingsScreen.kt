@@ -188,6 +188,7 @@ private fun AlertsPage(state: SettingsState, model: SettingsViewModel, onMessage
             AlertRule("solar-stale", "stale_solar", false, true, threshold = JsonPrimitive(20)),
             AlertRule("provider-down", "provider_down", false, true, threshold = JsonPrimitive(30)),
             AlertRule("bill-guard", "bill_guard", true, false),
+            AlertRule("solar-outlook", "solar_outlook", true, false),
         ).filter { d -> have.none { it.id == d.id } }
     }
     var rules by remember(base) { mutableStateOf(base) }
@@ -204,6 +205,7 @@ private fun AlertsPage(state: SettingsState, model: SettingsViewModel, onMessage
                     "stale_solar" -> "Solar readings stop updating"
                     "provider_down" -> "DessMonitor or Tuya stops connecting"
                     "bill_guard" -> "Bill is heading over a price step"
+                    "solar_outlook" -> "Tomorrow looks like a poor solar day"
                     "device_offline" -> "${device(rule.deviceId)} goes offline"
                     "switch_change" -> "${device(rule.deviceId)} switches on or off"
                     else -> "${device(rule.deviceId)} · ${com.uzairbukhari.photon.data.friendlyLabel(rule.code.orEmpty())}"
@@ -222,7 +224,7 @@ private fun AlertsPage(state: SettingsState, model: SettingsViewModel, onMessage
                         Modifier.fillMaxWidth(),
                     )
                 }
-                if (rule.kind !in listOf("low_battery", "stale_solar", "provider_down", "bill_guard", "high_load", "rule_ran")) {
+                if (rule.kind !in listOf("low_battery", "stale_solar", "provider_down", "bill_guard", "solar_outlook", "high_load", "rule_ran")) {
                     TextButton(onClick = { rules = rules.filter { it.id != rule.id } }) { Text("Remove", color = MaterialTheme.colorScheme.error) }
                 }
             }
