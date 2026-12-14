@@ -1,6 +1,6 @@
 'use client';
 import { Wallet } from 'lucide-react';
-import { billForecast } from '@/lib/costs';
+import { protectedForecast } from '@/lib/costs';
 import { localDate } from '@/lib/measurements';
 
 const rs = (n: number) => `Rs ${Math.round(n).toLocaleString('en-PK')}`;
@@ -15,11 +15,11 @@ export function CostsHero({
   from?: string;
   savedRs?: number | null;
 }) {
-  const f = billForecast(gridKwh, from ?? '', localDate());
+  const f = protectedForecast(gridKwh, from ?? '', localDate());
   if (!f) return null;
-  const limit = f.slabMax,
+  const limit = f.limit,
     pct = limit ? Math.min(100, (f.projectedKwh / limit) * 100) : 100,
-    warn = f.crossesNext;
+    warn = f.nearLimit;
   return (
     <section className="status-hero costs-hero" data-tone={warn ? 'warn' : 'good'}>
       <span className="status-hero-icon" aria-hidden="true">
@@ -29,8 +29,8 @@ export function CostsHero({
         <small>
           Bill outlook · day {f.elapsedDays} of {f.cycleDays}
         </small>
-        <p className="status-hero-title">{rs(f.energyCost)}</p>
-        <span>Projected energy charge this cycle, before taxes and fixed fees.</span>
+        <p className="status-hero-title">{rs(f.projectedBill)}</p>
+        <span>Projected bill this cycle on your protected tariff, fixed charge and tax included.</span>
       </div>
       <dl className="status-hero-stats">
         <div>
@@ -52,14 +52,14 @@ export function CostsHero({
         <div
           className="slab-meter"
           role="img"
-          aria-label={`${Math.round(f.projectedKwh)} of ${limit} units before the next price slab`}
+          aria-label={`${Math.round(f.projectedKwh)} of ${limit} units before the next price step`}
         >
           <div className="slab-meter-labels">
             <span>
               {Math.round(f.projectedKwh)} of {limit} units
             </span>
             <span data-warn={warn || undefined}>
-              {f.unitsToNext !== null ? `${Math.round(f.unitsToNext)} units to the next slab` : ''}
+              {f.unitsLeft !== null ? `${Math.round(f.unitsLeft)} units left · ${f.perDayLeft!.toFixed(1)} a day keeps you under` : ''}
             </span>
           </div>
           <div className="slab-meter-track">
