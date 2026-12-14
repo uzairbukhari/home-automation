@@ -97,9 +97,9 @@ test('Evaluation persists transitions, retries transient delivery and removes ex
   try{
     await subscribe('alice',subscription);await saveRules('alice',[{...rule,kind:'stale_solar',threshold:15}],[]);
     await evaluateAlerts(now);
-    let delivery=sqlite.prepare('SELECT * FROM notification_deliveries').get();assert.equal(delivery.attempts,1);assert.equal(delivery.status,'pending');
-    await evaluateAlerts(new Date(now.getTime()+60000));assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM notification_deliveries').get().n,1);assert.equal(sqlite.prepare('SELECT attempts FROM notification_deliveries').get().attempts,1);
-    status=410;await evaluateAlerts(new Date(now.getTime()+300000));assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM push_subscriptions').get().n,0);assert.equal(sqlite.prepare('SELECT status FROM notification_deliveries').get().status,'expired');
+    let delivery=sqlite.prepare('SELECT * FROM notification_deliveries WHERE rule_id=\'low\'').get();assert.equal(delivery.attempts,1);assert.equal(delivery.status,'pending');
+    await evaluateAlerts(new Date(now.getTime()+60000));assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM notification_deliveries WHERE rule_id=\'low\'').get().n,1);assert.equal(sqlite.prepare('SELECT attempts FROM notification_deliveries WHERE rule_id=\'low\'').get().attempts,1);
+    status=410;await evaluateAlerts(new Date(now.getTime()+300000));assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM push_subscriptions').get().n,0);assert.equal(sqlite.prepare('SELECT status FROM notification_deliveries WHERE rule_id=\'low\'').get().status,'expired');
     assert.equal(sqlite.prepare('SELECT lease_token FROM notification_health').get().lease_token,null);
   }finally{global.fetch=original;sqlite.close();}
 });
