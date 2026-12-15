@@ -187,7 +187,7 @@ private fun AlertsPage(state: SettingsState, model: SettingsViewModel, onMessage
             AlertRule("rule-ran", "rule_ran", true, false),
             AlertRule("solar-stale", "stale_solar", false, true, threshold = JsonPrimitive(20)),
             AlertRule("provider-down", "provider_down", false, true, threshold = JsonPrimitive(30)),
-            AlertRule("bill-guard", "bill_guard", true, false),
+            AlertRule("bill-guard", "bill_guard", true, false, threshold = JsonPrimitive(150)),
             AlertRule("solar-outlook", "solar_outlook", true, false),
         ).filter { d -> have.none { it.id == d.id } }
     }
@@ -204,19 +204,20 @@ private fun AlertsPage(state: SettingsState, model: SettingsViewModel, onMessage
                     "rule_ran" -> "An automation changes a device"
                     "stale_solar" -> "Solar readings stop updating"
                     "provider_down" -> "DessMonitor or Tuya stops connecting"
-                    "bill_guard" -> "Bill is heading over a price step"
+                    "bill_guard" -> "Grid units this bill reach a level"
                     "solar_outlook" -> "Tomorrow looks like a poor solar day"
                     "device_offline" -> "${device(rule.deviceId)} goes offline"
                     "switch_change" -> "${device(rule.deviceId)} switches on or off"
                     else -> "${device(rule.deviceId)} · ${com.uzairbukhari.photon.data.friendlyLabel(rule.code.orEmpty())}"
                 }
                 SwitchRow(title, null, rule.enabled) { on -> rules = rules.map { if (it.id == rule.id) it.copy(enabled = on) else it } }
-                if (rule.kind == "low_battery" || rule.kind == "stale_solar" || rule.kind == "provider_down" || rule.kind == "high_load") {
+                if (rule.kind == "low_battery" || rule.kind == "stale_solar" || rule.kind == "provider_down" || rule.kind == "high_load" || rule.kind == "bill_guard") {
                     val value = (rule.threshold as? JsonPrimitive)?.content?.toDoubleOrNull()
                     NumberField(
                         when (rule.kind) {
                             "low_battery" -> "Alert at or below (%) — blank uses your reserve"
                             "high_load" -> "Alert above (kW) — sustained a few minutes"
+                            "bill_guard" -> "Alert once this bill's grid units reach (default 150) — warns not to pass 200"
                             else -> "Alert after (minutes without data)"
                         },
                         value,
