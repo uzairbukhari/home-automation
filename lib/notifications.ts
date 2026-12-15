@@ -2,13 +2,13 @@ import { appDb } from './db';
 import { env } from '@/lib/env';
 import { cachedDevices } from './tuya-store';
 import { savedSettings } from './settings-store';
-import { PROVIDER_DOWN_MINUTES,transition,validateRules,DEFAULT_RULES,SUSTAIN_MS,COOLDOWN_MS,type AlertRule,type AlertState,type AlertObservation } from './notification-types';
+import { PROVIDER_DOWN_MINUTES,BILL_GUARD_UNITS,BILL_LIMIT_UNITS,transition,validateRules,DEFAULT_RULES,SUSTAIN_MS,COOLDOWN_MS,type AlertRule,type AlertState,type AlertObservation } from './notification-types';
 import type { DessSnapshot } from './providers/dessmonitor';
 import type { TuyaDashboardDevice } from './providers/tuya';
 import { decodeTuya } from './tuya-format';
 import { appAlertStatement,ensureAppAlerts } from './app-alerts';
 import { billGuard } from './bill-guard';
-import { protectedVerdict,type ProtectedForecast } from './costs';
+import { type ProtectedForecast } from './costs';
 import { tomorrowPlan,type TomorrowPlan } from './solar-forecast';
 
 export function notificationDb(){if(!appDb())throw new Error('Notification storage is unavailable.');return appDb();}
@@ -67,8 +67,10 @@ export function observe(rule:AlertRule,solar:DessSnapshot|null,devices:TuyaDashb
     return {value:plan.verdict,timestamp:now.toISOString(),active:hour>=17&&hour<22&&plan.level==='poor'};
   }
   if(rule.kind==='bill_guard'){
-    if(!guard||guard.limit===null)return null;
-    return {value:protectedVerdict(guard),timestamp:now.toISOString(),active:guard.nearLimit};
+    if(!guard)return null;
+    // Fires once the cycle's grid units reach the owner's threshold, on any date; units only rise within a cycle, so it speaks once per cycle.
+    const at=Number(rule.threshold??BILL_GUARD_UNITS),used=Math.round(guard.usedKwh);
+    return {value:used>=BILL_LIMIT_UNITS?`You have used ${used} grid units this cycle, past ${BILL_LIMIT_UNITS}. The protected rate no longer applies.`:`You have used ${used} grid units this cycle. Be very careful not to go past ${BILL_LIMIT_UNITS} units.`,timestamp:now.toISOString(),active:guard.usedKwh>=at};
   }
   if(rule.kind==='provider_down'){
     const failing=failingProviders(providers,Number(rule.threshold??PROVIDER_DOWN_MINUTES),now);

@@ -58,8 +58,8 @@ test('Bill guard projects units on the protected tariff and warns before the 100
   assert.equal(protectedForecast(250,'2026-03-01','2026-03-10').limit,null);
   assert.equal(protectedForecast(null,'2026-03-01','2026-03-10'),null);
   const down={...rule,kind:'bill_guard'};
-  assert.equal(observe(down,null,[],39,now,[],near).active,true);
-  assert.equal(observe(down,null,[],39,now,[],calm).active,false);
+  assert.equal(observe(down,null,[],39,now,[],protectedForecast(150,'2026-03-01','2026-03-10')).active,true);
+  assert.equal(observe(down,null,[],39,now,[],near).active,false);
   assert.equal(observe(down,null,[],39,now,[],null),null);
   assert.equal(validateRules([down],[])[0].kind,'bill_guard');
 });
@@ -135,4 +135,15 @@ test('High home load compares kW against the limit and defaults to 2.5 kW',()=>{
   assert.equal(observe(high,load(2400),[],39,now).active,false);
   assert.equal(observe({...high,threshold:3},load(2600),[],39,now).active,false);
   assert.equal(observe(high,load(2600),[],39,new Date('2026-10-03T11:00:00Z')),null);
+});
+test('Bill alert fires at the chosen grid units on any date, with the 200-unit warning',()=>{
+  const { protectedForecast } = require('../lib/costs.ts');
+  const rule={id:'bill-guard',kind:'bill_guard',enabled:true,recovery:false,threshold:150},now=new Date('2026-03-03T10:00:00Z');
+  const below=observe(rule,null,[],39,now,[],protectedForecast(149,'2026-03-01','2026-03-03'));
+  assert.equal(below.active,false);
+  const at=observe(rule,null,[],39,now,[],protectedForecast(150,'2026-03-01','2026-03-03'));
+  assert.equal(at.active,true);
+  assert.match(at.value,/careful not to go past 200/);
+  assert.equal(validateRules([{...rule,threshold:null}],[])[0].threshold,150);
+  assert.throws(()=>validateRules([{...rule,threshold:250}],[]));
 });

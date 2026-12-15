@@ -3,8 +3,8 @@ export type AlertKind='low_battery'|'stale_solar'|'device_offline'|'switch_chang
 export type AlertRule={id:string;kind:AlertKind;enabled:boolean;recovery:boolean;deviceId?:string;code?:string;operator?:'above'|'below'|'equals'|'change';threshold?:number|string|boolean|null};
 export type AlertObservation={value:string|number|boolean|null;timestamp:string;active:boolean};
 export type AlertState={active:boolean;value:string|number|boolean|null;timestamp:string;sequence:number;armedAt?:string;lastEventAt?:string};
-export const STALE_SOLAR_MINUTES=20,PROVIDER_DOWN_MINUTES=30,HIGH_LOAD_KW=2.5,LOW_BATTERY_PERCENT=20,SUSTAIN_MS=4*60000,COOLDOWN_MS=30*60000;
-export const DEFAULT_RULES:AlertRule[]=[{id:'battery',kind:'low_battery',enabled:true,recovery:false,threshold:LOW_BATTERY_PERCENT},{id:'high-load',kind:'high_load',enabled:true,recovery:false,threshold:HIGH_LOAD_KW},{id:'rule-ran',kind:'rule_ran',enabled:true,recovery:false},{id:'solar-stale',kind:'stale_solar',enabled:true,recovery:true,threshold:STALE_SOLAR_MINUTES},{id:'provider-down',kind:'provider_down',enabled:true,recovery:true,threshold:PROVIDER_DOWN_MINUTES},{id:'bill-guard',kind:'bill_guard',enabled:true,recovery:false},{id:'solar-outlook',kind:'solar_outlook',enabled:true,recovery:false}];
+export const STALE_SOLAR_MINUTES=20,PROVIDER_DOWN_MINUTES=30,HIGH_LOAD_KW=2.5,BILL_GUARD_UNITS=150,BILL_LIMIT_UNITS=200,LOW_BATTERY_PERCENT=20,SUSTAIN_MS=4*60000,COOLDOWN_MS=30*60000;
+export const DEFAULT_RULES:AlertRule[]=[{id:'battery',kind:'low_battery',enabled:true,recovery:false,threshold:LOW_BATTERY_PERCENT},{id:'high-load',kind:'high_load',enabled:true,recovery:false,threshold:HIGH_LOAD_KW},{id:'rule-ran',kind:'rule_ran',enabled:true,recovery:false},{id:'solar-stale',kind:'stale_solar',enabled:true,recovery:true,threshold:STALE_SOLAR_MINUTES},{id:'provider-down',kind:'provider_down',enabled:true,recovery:true,threshold:PROVIDER_DOWN_MINUTES},{id:'bill-guard',kind:'bill_guard',enabled:true,recovery:false,threshold:BILL_GUARD_UNITS},{id:'solar-outlook',kind:'solar_outlook',enabled:true,recovery:false}];
 export function transition(previous:AlertState|null,observation:AlertObservation,rule:AlertRule) {
   // Ignore repeat and out-of-order telemetry. Staleness uses evaluation time instead.
   if(previous && Date.parse(observation.timestamp)<=Date.parse(previous.timestamp))return null;
@@ -26,7 +26,11 @@ export function validateRules(input:unknown,devices:TuyaDashboardDevice[]):Alert
     seen.add(r.id);
     if(!['low_battery','stale_solar','device_offline','switch_change','sensor','high_load','rule_ran','provider_down','bill_guard','solar_outlook'].includes(r.kind)||typeof r.enabled!=='boolean'||typeof r.recovery!=='boolean')throw new Error('Invalid alert type.');
     const rule:AlertRule={id:r.id,kind:r.kind,enabled:r.enabled,recovery:r.recovery};
-    if(r.kind==='rule_ran'||r.kind==='bill_guard'||r.kind==='solar_outlook'){return rule;}
+    if(r.kind==='rule_ran'||r.kind==='solar_outlook'){return rule;}
+    if(r.kind==='bill_guard'){
+      if(r.threshold!=null&&(typeof r.threshold!=='number'||!Number.isFinite(r.threshold)||r.threshold<1||r.threshold>BILL_LIMIT_UNITS))throw new Error('Choose a bill alert between 1 and 200 units.');
+      rule.threshold=r.threshold??BILL_GUARD_UNITS;return rule;
+    }
     if(r.kind==='high_load') {
       if(r.threshold!=null&&(typeof r.threshold!=='number'||!Number.isFinite(r.threshold)||r.threshold<0.1||r.threshold>20))throw new Error('Choose a load between 0.1 and 20 kW.');
       rule.threshold=r.threshold??HIGH_LOAD_KW;return rule;
