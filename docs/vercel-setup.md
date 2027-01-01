@@ -21,6 +21,7 @@ Names are also listed in `.env.example`.
 | `DASHBOARD_PASSWORD_HASH` | `npm run hash-password -- "a long password"`. |
 | `SESSION_SECRET` | Random string (`openssl rand -base64 32`). Changing it signs everyone out. |
 | `NOTIFICATION_COLLECTION_SECRET` | Random string; cron-job.org sends it as `x-collection-secret`. |
+| `DISPLAY_KEY` | Optional random string (`openssl rand -base64 32`). A wall display sends it as `x-display-key` to read `/api/display/solar`. It opens nothing else. Without it that address is closed. |
 | `CREDENTIAL_ENCRYPTION_KEY` | Random string. Changing it makes provider logins saved in Settings unreadable. |
 | `DESSMONITOR_USERNAME`, `DESSMONITOR_PASSWORD`, `DESSMONITOR_COMPANY_KEY` | Inverter. |
 | `TUYA_ACCESS_ID`, `TUYA_ACCESS_SECRET`, `TUYA_ENDPOINT`, `TUYA_UID` | Tuya. |
